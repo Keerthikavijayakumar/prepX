@@ -16,6 +16,9 @@
   "dependencies": {
     "@livekit/protocol": "^1.43.1",
     "@supabase/supabase-js": "^2.84.0",
+    "@google/generative-ai": "^0.11.3",
+    "mammoth": "^1.11.0",
+    "pdf.js-extract": "^0.2.1",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "livekit-server-sdk": "^2.14.2",

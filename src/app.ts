@@ -8,6 +8,20 @@ const app: Application = express();
 // Middleware
 app.use(express.json());
 
+// Simple request/response logger
+app.use((req, res, next) => {
+  const start = Date.now();
+  const { method, originalUrl } = req;
+
+  res.on("finish", () => {
+    const duration = Date.now() - start;
+    const status = res.statusCode;
+    console.log(`${method} ${originalUrl} -> ${status} (${duration}ms)`);
+  });
+
+  next();
+});
+
 // Basic CORS for frontend on http://localhost:3000
 app.use((req, res, next) => {
   res.header("Access-Control-Allow-Origin", "http://localhost:3000");

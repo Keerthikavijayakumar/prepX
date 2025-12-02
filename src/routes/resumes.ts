@@ -3,6 +3,8 @@ import multer from "multer";
 import type { AuthenticatedRequest } from "../middleware/auth.js";
 import { requireAuth } from "../middleware/auth.js";
 import { supabase } from "../config/supabase.js";
+import { extractTextFromBuffer } from "../utils/extractor.js";
+import { parseResumeText } from "../utils/resumeParser.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -11,8 +13,47 @@ const upload = multer({
   },
 });
 
-async function parseResumeWithAI(_file: Express.Multer.File): Promise<any> {
-  return null;
+async function parseResumeWithAI(file: Express.Multer.File): Promise<any> {
+  try {
+    const text = await extractTextFromBuffer(
+      file.buffer,
+      file.originalname,
+      file.mimetype
+    );
+
+    const parsed = await parseResumeText(text);
+    return parsed;
+  } catch (error) {
+    console.error("Resume parsing error:", error);
+    return null;
+  }
+}
+
+function getObjectPathFromUrl(
+  storageUrl: string | null,
+  bucket: string
+): string | null {
+  if (!storageUrl) return null;
+
+  try {
+    // If this is already a relative storage path, return as-is
+    if (!/^https?:\/\//.test(storageUrl)) {
+      return storageUrl;
+    }
+
+    const url = new URL(storageUrl);
+    const marker = `/${bucket}/`;
+    const bucketIndex = url.pathname.indexOf(marker);
+
+    if (bucketIndex === -1) {
+      return null;
+    }
+
+    // Strip everything up to and including `/{bucket}/`
+    return url.pathname.slice(bucketIndex + marker.length);
+  } catch {
+    return null;
+  }
 }
 
 const router = Router();
@@ -36,6 +77,45 @@ router.post(
       }
 
       const bucket = process.env.SUPABASE_RESUMES_BUCKET ?? "resumes";
+
+      // Ensure only one resume per user: remove any existing resume rows and files
+      const { data: existingResumes, error: existingResumeError } = await supabase
+        .from("resumes")
+        .select("id, storage_url")
+        .eq("user_id", user.id);
+
+      if (existingResumeError) {
+        console.error("Failed to look up existing resumes:", existingResumeError);
+      } else if (existingResumes && existingResumes.length > 0) {
+        const pathsToRemove = existingResumes
+          .map((row: { storage_url: string | null }) =>
+            getObjectPathFromUrl(row.storage_url, bucket)
+          )
+          .filter((p): p is string => Boolean(p));
+
+        if (pathsToRemove.length > 0) {
+          const { error: removeError } = await supabase.storage
+            .from(bucket)
+            .remove(pathsToRemove);
+
+          if (removeError) {
+            console.error(
+              "Failed to remove existing resume files from storage:",
+              removeError
+            );
+          }
+        }
+
+        const { error: deleteError } = await supabase
+          .from("resumes")
+          .delete()
+          .eq("user_id", user.id);
+
+        if (deleteError) {
+          console.error("Failed to delete existing resume records:", deleteError);
+        }
+      }
+
       const objectPath = `${user.id}/${Date.now()}-${file.originalname}`;
 
       const { error: uploadError } = await supabase.storage
