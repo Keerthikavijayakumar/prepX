@@ -175,4 +175,63 @@ router.post(
   }
 );
 
+router.put(
+  "/parsed",
+  requireAuth,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        res.status(401).json({ message: "Unauthorized" });
+        return;
+      }
+
+      const body = req.body as { parsed?: unknown } | undefined;
+      if (!body?.parsed) {
+        res.status(400).json({ message: "parsed payload is required" });
+        return;
+      }
+
+      const { data: userRow, error: userError } = await supabase
+        .from("users")
+        .select("resume_id")
+        .eq("id", user.id)
+        .single();
+
+      if (userError) {
+        console.error("Failed to look up user for parsed resume save:", userError);
+        res.status(500).json({ message: "Failed to look up user" });
+        return;
+      }
+
+      if (!userRow?.resume_id) {
+        res.status(404).json({ message: "No resume found for user" });
+        return;
+      }
+
+      const { data: updatedResume, error: updateError } = await supabase
+        .from("resumes")
+        .update({
+          parsed_data: body.parsed,
+          parsing_status: "completed",
+        })
+        .eq("id", userRow.resume_id)
+        .eq("user_id", user.id)
+        .select()
+        .single();
+
+      if (updateError || !updatedResume) {
+        console.error("Failed to update parsed resume data:", updateError);
+        res.status(500).json({ message: "Failed to save parsed resume" });
+        return;
+      }
+
+      res.status(200).json({ resume: updatedResume });
+    } catch (error) {
+      console.error("Resume parsed data save error:", error);
+      res.status(500).json({ message: "Failed to save parsed resume" });
+    }
+  }
+);
+
 export { router as resumesRouter };
