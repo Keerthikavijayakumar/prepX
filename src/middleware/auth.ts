@@ -11,6 +11,41 @@ export interface AuthenticatedRequest extends Request {
   user?: AuthenticatedUser;
 }
 
+/**
+ * Ensure user exists in public.users table.
+ * This syncs auth.users with public.users on every authenticated request.
+ * Uses upsert to create or update user record.
+ */
+async function ensureUserExists(
+  userId: string,
+  email?: string,
+  name?: string
+): Promise<void> {
+  try {
+    const { error } = await supabase
+      .from('users')
+      .upsert(
+        {
+          id: userId,
+          email: email || 'unknown@example.com',
+          name: name || email?.split('@')[0] || 'User',
+        },
+        {
+          onConflict: 'id',
+          ignoreDuplicates: false, // Update existing records
+        }
+      );
+
+    if (error) {
+      console.error('[Auth] Failed to sync user to public.users:', error);
+      // Don't throw - allow request to continue even if sync fails
+    }
+  } catch (err) {
+    console.error('[Auth] Error syncing user:', err);
+    // Don't throw - allow request to continue
+  }
+}
+
 // Minimal Supabase JWT auth middleware
 export const requireAuth = async (
   req: AuthenticatedRequest,
@@ -38,6 +73,10 @@ export const requireAuth = async (
     if (data.user.email) {
       user.email = data.user.email;
     }
+
+    // Ensure user exists in public.users table
+    // This syncs auth.users with public.users
+    await ensureUserExists(data.user.id, data.user.email, data.user.user_metadata?.name);
 
     req.user = user;
 
