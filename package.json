@@ -7,8 +7,14 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "build": "tsc",
+    "build:qa": "tsc",
+    "build:prod": "tsc",
     "start": "node dist/server.js",
-    "dev": "nodemon --watch src --ext ts,js,mjs,cjs --exec node --no-warnings --loader ts-node/esm src/server.ts"
+    "start:qa": "node --env-file=.env.qa dist/server.js",
+    "start:prod": "node --env-file=.env.prod dist/server.js",
+    "dev": "nodemon --watch src --ext ts,js,mjs,cjs --exec node --no-warnings --loader ts-node/esm src/server.ts",
+    "dev:qa": "node --env-file=.env.qa --no-warnings --loader ts-node/esm --watch src/server.ts",
+    "dev:prod": "node --env-file=.env.prod --no-warnings --loader ts-node/esm --watch src/server.ts"
   },
   "keywords": [],
   "author": "",

@@ -38,7 +38,7 @@ router.post(
     try {
       const userId = req.user!.id;
       const {
-        interview_type,
+        complexity,
         duration_minutes,
         target_role,
         target_company,
@@ -46,21 +46,22 @@ router.post(
       } = req.body;
 
       // Validate required fields
-      if (!interview_type || !duration_minutes || !target_role) {
+      if (!complexity || !duration_minutes || !target_role) {
         res.status(400).json({
           success: false,
           error: "MISSING_REQUIRED_FIELDS",
-          message: "interview_type, duration_minutes, and target_role are required",
+          message: "complexity, duration_minutes, and target_role are required",
         });
         return;
       }
 
-      // Validate interview_type
-      if (!["technical", "behavioral", "mixed"].includes(interview_type)) {
+      // Validate complexity
+      if (!["beginner", "intermediate", "advanced"].includes(complexity)) {
         res.status(400).json({
           success: false,
           error: "INVALID_CONFIG",
-          message: "Invalid interview type. Must be technical, behavioral, or mixed",
+          message:
+            "Invalid complexity. Must be beginner, intermediate, or advanced",
         });
         return;
       }
@@ -76,7 +77,7 @@ router.post(
       }
 
       const result = await InterviewService.startSession(userId, {
-        interview_type,
+        complexity,
         duration_minutes,
         target_role: target_role.trim(),
         target_company: target_company?.trim() || null,

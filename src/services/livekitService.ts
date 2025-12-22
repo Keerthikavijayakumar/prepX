@@ -16,7 +16,7 @@ export interface AgentMetadata {
   kind: string;
   userName?: string;
   resumeData?: ResumeData;
-  interviewType?: string;
+  complexity?: "beginner" | "intermediate" | "advanced";
   jobRole?: string;
 }
 
@@ -60,10 +60,12 @@ export class LiveKitService {
       ...metadata,
     };
 
+    const agentName = process.env.AGENT_NAME || "talentflow-interview-agent";
+
     token.roomConfig = new RoomConfiguration({
       agents: [
         new RoomAgentDispatch({
-          agentName: "panelroom-agent-qa", // must match agent's registered name
+          agentName, // Agent name from environment variables
           metadata: JSON.stringify(agentMetadata),
         }),
       ],
