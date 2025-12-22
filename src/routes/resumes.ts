@@ -5,6 +5,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { supabase } from "../config/supabase.js";
 import { extractTextFromBuffer } from "../utils/extractor.js";
 import { parseResumeText } from "../utils/resumeParser.js";
+import { calculateProfileCompletion, getMissingProfileItems } from "../utils/profileUtils.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -57,6 +58,119 @@ function getObjectPathFromUrl(
 }
 
 const router = Router();
+
+// GET /api/resume/current - Get current resume metadata
+router.get(
+  "/current",
+  requireAuth,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        res.status(401).json({ success: false, message: "Unauthorized" });
+        return;
+      }
+
+      const { data: userRow, error: userError } = await supabase
+        .from("users")
+        .select("resume_id")
+        .eq("id", user.id)
+        .single();
+
+      if (userError) {
+        console.error("Failed to look up user for resume fetch:", userError);
+        res.status(500).json({ success: false, message: "Failed to look up user" });
+        return;
+      }
+
+      if (!userRow?.resume_id) {
+        res.status(404).json({ success: false, message: "No resume found" });
+        return;
+      }
+
+      const { data: resume, error: resumeError } = await supabase
+        .from("resumes")
+        .select("id, file_name, created_at, file_size, file_type")
+        .eq("id", userRow.resume_id)
+        .eq("user_id", user.id)
+        .single();
+
+      if (resumeError || !resume) {
+        console.error("Failed to fetch resume:", resumeError);
+        res.status(404).json({ success: false, message: "No resume found" });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        resume: {
+          resume_id: resume.id,
+          filename: resume.file_name,
+          uploaded_at: resume.created_at,
+          file_size: resume.file_size,
+          file_type: resume.file_type
+        }
+      });
+    } catch (error) {
+      console.error("Resume metadata fetch error:", error);
+      res.status(500).json({ success: false, message: "Failed to fetch resume metadata" });
+    }
+  }
+);
+
+// GET /api/resume - Get full resume data (for backward compatibility)
+router.get(
+  "/",
+  requireAuth,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        res.status(401).json({ message: "Unauthorized" });
+        return;
+      }
+
+      const { data: userRow, error: userError } = await supabase
+        .from("users")
+        .select("resume_id")
+        .eq("id", user.id)
+        .single();
+
+      if (userError) {
+        console.error("Failed to look up user for resume fetch:", userError);
+        res.status(500).json({ message: "Failed to look up user" });
+        return;
+      }
+
+      if (!userRow?.resume_id) {
+        res.status(404).json({ message: "No resume found for user" });
+        return;
+      }
+
+      const { data: resume, error: resumeError } = await supabase
+        .from("resumes")
+        .select("*")
+        .eq("id", userRow.resume_id)
+        .eq("user_id", user.id)
+        .single();
+
+      if (resumeError || !resume) {
+        console.error("Failed to fetch resume:", resumeError);
+        res.status(500).json({ message: "Failed to fetch resume" });
+        return;
+      }
+
+      res.status(200).json({ 
+        resume, 
+        parsed: resume.parsed_data,
+        completion_percentage: resume.completion_percentage || 0
+      });
+    } catch (error) {
+      console.error("Resume fetch error:", error);
+      res.status(500).json({ message: "Failed to fetch resume" });
+    }
+  }
+);
 
 router.post(
   "/",
@@ -157,79 +271,39 @@ router.post(
         return;
       }
 
+      // Calculate completion percentage and missing items
+      const completionPercentage = parsedData ? calculateProfileCompletion(parsedData) : 0;
+      const missingItems = parsedData ? getMissingProfileItems(parsedData) : [];
+
+      // Update users table with resume_id AND profile_data
       const { error: userUpdateError } = await supabase
         .from("users")
-        .update({ resume_id: resumeRow.id })
+        .update({ 
+          resume_id: resumeRow.id,
+          profile_data: parsedData,
+          profile_completion_percentage: completionPercentage,
+          profile_last_updated: new Date().toISOString()
+        })
         .eq("id", user.id);
 
       if (userUpdateError) {
+        console.error("Failed to update user with resume data:", userUpdateError);
         res.status(500).json({ message: "Failed to link resume to user" });
         return;
       }
 
-      res.status(201).json({ resume: resumeRow, parsed: parsedData });
+      res.status(201).json({ 
+        success: true,
+        message: "Resume uploaded and parsed successfully",
+        resume_id: resumeRow.id,
+        resume_filename: file.originalname,
+        parsed: parsedData,
+        completion_percentage: completionPercentage,
+        missing_items: missingItems
+      });
     } catch (error) {
       console.error("Resume upload error:", error);
       res.status(500).json({ message: "Failed to upload and parse resume" });
-    }
-  }
-);
-
-router.put(
-  "/parsed",
-  requireAuth,
-  async (req: AuthenticatedRequest, res) => {
-    try {
-      const user = req.user;
-      if (!user) {
-        res.status(401).json({ message: "Unauthorized" });
-        return;
-      }
-
-      const body = req.body as { parsed?: unknown } | undefined;
-      if (!body?.parsed) {
-        res.status(400).json({ message: "parsed payload is required" });
-        return;
-      }
-
-      const { data: userRow, error: userError } = await supabase
-        .from("users")
-        .select("resume_id")
-        .eq("id", user.id)
-        .single();
-
-      if (userError) {
-        console.error("Failed to look up user for parsed resume save:", userError);
-        res.status(500).json({ message: "Failed to look up user" });
-        return;
-      }
-
-      if (!userRow?.resume_id) {
-        res.status(404).json({ message: "No resume found for user" });
-        return;
-      }
-
-      const { data: updatedResume, error: updateError } = await supabase
-        .from("resumes")
-        .update({
-          parsed_data: body.parsed,
-          parsing_status: "completed",
-        })
-        .eq("id", userRow.resume_id)
-        .eq("user_id", user.id)
-        .select()
-        .single();
-
-      if (updateError || !updatedResume) {
-        console.error("Failed to update parsed resume data:", updateError);
-        res.status(500).json({ message: "Failed to save parsed resume" });
-        return;
-      }
-
-      res.status(200).json({ resume: updatedResume });
-    } catch (error) {
-      console.error("Resume parsed data save error:", error);
-      res.status(500).json({ message: "Failed to save parsed resume" });
     }
   }
 );

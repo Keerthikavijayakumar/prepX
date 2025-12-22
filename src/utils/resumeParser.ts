@@ -8,28 +8,46 @@ You must not infer or guess any information.
 
 Task:
 Extract the resume into the exact JSON structure below.
-All fields must exist.
-If a field is missing, leave it blank as "", false, or [].
+All fields must exist in the output.
+If a field is missing from the resume, leave it blank as "" or [].
 
-Additional strict rules:
+CRITICAL RULES:
 
-Allowed enumerations:
+Date Format Requirements:
+- All dates MUST be in MM/YYYY format (e.g., "01/2023", "12/2024")
+- For work_experience.end_date: use "Present" if currently working, otherwise MM/YYYY
+- For education.end_date: use "Ongoing" if currently studying, otherwise MM/YYYY
+- Never use full dates, only month and year
 
-- skills.level may only be: "beginner", "intermediate", "expert", or "".
-- languages.proficiency may only be: "basic", "conversational", "fluent", "native", or "".
-- work_experience.currently_working must be a boolean (true or false).
-- No invented achievements, no invented data.
+Dropdown Value Requirements:
+- skills.level may ONLY be: "Beginner", "Intermediate", "Advanced", "Expert", or ""
+- languages.proficiency may ONLY be: "Elementary", "Limited Working", "Professional Working", "Full Professional", "Native", or ""
+- Use exact capitalization as shown above
 
-Extraction Rules
+Field Requirements:
+- Each work_experience, education, project, skill, certification, and language entry MUST have a unique "id" field (generate a random UUID-like string)
+- phone: If present, include country code (e.g., "+1 234-567-8900")
+- linkedin, github, portfolio: Must be full URLs if present
+- technologies: Must be an array of strings
+- achievements: Must be an array of strings
 
-You must:
-- extract only explicit text in the resume
-- not infer companies, dates, education, or skills
-- not create fictional skills
-- not guess contact info
-- not hallucinate achievements
-- keep ordering consistent
-- output only JSON, with no explanation
+Extraction Rules:
+
+You MUST:
+- Extract only explicit text from the resume
+- Generate unique "id" fields for all array items
+- Use exact date format MM/YYYY
+- Use exact dropdown values with proper capitalization
+- Keep ordering consistent with resume
+- Output only valid JSON with no explanation
+
+You MUST NOT:
+- Infer or guess any information
+- Create fictional skills or achievements
+- Hallucinate companies, dates, or education
+- Add fields outside the schema
+- Omit any schema fields
+- Output commentary or example data
 
 Output Schema:
 {
@@ -39,97 +57,82 @@ Output Schema:
     "full_name": "",
     "email": "",
     "phone": "",
-    "linkedin": "",
-    "github": "",
-    "portfolio": "",
+    "summary": "",
     "location": {
       "city": "",
       "state": "",
       "country": ""
     },
-    "summary": ""
+    "linkedin": "",
+    "github": "",
+    "portfolio": ""
   },
   "work_experience": [
     {
+      "id": "",
       "job_title": "",
       "company": "",
       "location": "",
       "start_date": "",
       "end_date": "",
-      "currently_working": false,
       "description": "",
       "achievements": []
     }
   ],
   "education": [
     {
+      "id": "",
       "institution": "",
       "degree": "",
       "field_of_study": "",
       "start_date": "",
       "end_date": "",
-      "grade": "",
-      "location": ""
-    }
-  ],
-  "skills": [
-    {
-      "name": "",
-      "level": "",
-      "category": ""
+      "grade": ""
     }
   ],
   "projects": [
     {
+      "id": "",
       "title": "",
+      "role": "",
       "description": "",
       "technologies": [],
-      "role": "",
       "link": ""
+    }
+  ],
+  "skills": [
+    {
+      "id": "",
+      "name": "",
+      "level": ""
     }
   ],
   "certifications": [
     {
+      "id": "",
       "name": "",
       "issuer": "",
       "issue_date": "",
       "expiry_date": "",
-      "credential_id": "",
       "credential_url": ""
     }
   ],
   "languages": [
     {
+      "id": "",
       "language": "",
       "proficiency": ""
     }
   ],
-  "publications": [
-    {
-      "title": "",
-      "publisher": "",
-      "publication_date": "",
-      "url": ""
-    }
-  ],
-  "awards": [
-    {
-      "title": "",
-      "issuer": "",
-      "date": "",
-      "description": ""
-    }
-  ],
-  "interests": []
+  "interests": [],
+  "last_updated": ""
 }
 
-Required conditions:
-
-- You must not add fields outside this schema.
-- You must not omit any schema fields.
-- You must not output commentary.
-- You must not output example data.
-- You must output strictly valid JSON only.
+Final Validation:
+- Verify all dates are in MM/YYYY format
+- Verify all dropdown values match exactly
+- Verify all array items have unique "id" fields
+- Verify output is valid JSON only
 `;
 
 export function buildResumePrompt(resumeText: string): string {

@@ -5,6 +5,7 @@ import {
   isSessionExpired,
 } from "../config/interview.js";
 import { LiveKitService, type LiveKitTokenResult } from "./livekitService.js";
+import type { ResumeData } from "../types/resume.js";
 
 // ============================================================================
 // Types
@@ -12,6 +13,14 @@ import { LiveKitService, type LiveKitTokenResult } from "./livekitService.js";
 
 export type SessionStatus = "active" | "completed" | "ended_early" | "timeout";
 export type EndReason = "natural" | "user_ended" | "timeout" | "error";
+
+export interface InterviewConfig {
+  interview_type: "technical" | "behavioral" | "mixed";
+  duration_minutes: 15 | 30;
+  target_role: string;
+  target_company: string | null;
+  job_description: string | null;
+}
 
 export interface InterviewSession {
   id: string; // Format: ABC-123-XYZ (from config)
@@ -193,6 +202,7 @@ export class InterviewService {
    */
   static async startSession(
     userId: string,
+    config: InterviewConfig,
     retryCount = 0
   ): Promise<StartSessionResult> {
     const maxRetries = INTERVIEW_CONFIG.SESSION_CREATION_RETRIES;
@@ -213,7 +223,7 @@ export class InterviewService {
             retryCount + 1
           }/${maxRetries})...`
         );
-        return this.startSession(userId, retryCount + 1);
+        return this.startSession(userId, config, retryCount + 1);
       }
 
       return {
@@ -225,21 +235,21 @@ export class InterviewService {
 
     const roomName = generateRoomName(sessionId);
     const startTime = new Date();
-    const serverEndTime = calculateServerEndTime(startTime); // Uses config duration
+    const serverEndTime = new Date(startTime.getTime() + config.duration_minutes * 60 * 1000);
 
     // STEP 1: Generate LiveKit token FIRST (before creating session)
     // This ensures we only create DB entry if LiveKit room can be created
     let livekitToken: LiveKitTokenResult;
     try {
-      // Get user email for token generation
+      // Get user email and resume_id for token generation
       const { data: userData, error: userError } = await supabase
         .from("users")
-        .select("email")
+        .select("email, resume_id")
         .eq("id", userId)
         .single();
 
       if (userError) {
-        console.error("Failed to fetch user email:", userError);
+        console.error("Failed to fetch user info:", userError);
         return {
           success: false,
           error: "USER_FETCH_FAILED",
@@ -248,12 +258,49 @@ export class InterviewService {
       }
 
       const userEmail = (userData as any)?.email || null;
+      const resumeId = (userData as any)?.resume_id;
+
+      let resumeData: ResumeData | null = null;
+      let userName = userEmail?.split("@")[0] || "Candidate";
+
+      if (resumeId) {
+        const { data: resumeRow } = await supabase
+          .from("resumes")
+          .select("parsed_data")
+          .eq("id", resumeId)
+          .single();
+
+        if (resumeRow?.parsed_data) {
+          resumeData = resumeRow.parsed_data as unknown as ResumeData;
+          // Try to extract name from resume data
+          const basicInfo = resumeData.basic_info;
+          if (basicInfo?.full_name) {
+            userName = basicInfo.full_name;
+          } else if (basicInfo?.first_name) {
+            userName = basicInfo.first_name;
+            if (basicInfo?.last_name) {
+              userName += ` ${basicInfo.last_name}`;
+            }
+          }
+        }
+      }
+
+      const metadata: Partial<import("./livekitService.js").AgentMetadata> = {
+        userName,
+        interviewType: config.interview_type,
+        jobRole: config.target_role,
+      };
+
+      if (resumeData) {
+        metadata.resumeData = resumeData;
+      }
 
       livekitToken = await LiveKitService.generateInterviewToken(
         userId,
         userEmail,
         sessionId,
-        roomName
+        roomName,
+        metadata
       );
     } catch (livekitError) {
       console.error("Failed to generate LiveKit token:", livekitError);
@@ -275,6 +322,14 @@ export class InterviewService {
         start_time: startTime.toISOString(),
         server_end_time: serverEndTime.toISOString(),
         livekit_room_name: roomName,
+        duration_minutes: config.duration_minutes,
+        interview_type: config.interview_type,
+        target_role: config.target_role,
+        target_company: config.target_company,
+        job_description: config.job_description,
+        interview_config: {},
+        agent_metadata: {},
+        transcript: [],
       })
       .select()
       .single();
@@ -302,7 +357,7 @@ export class InterviewService {
               retryCount + 1
             }/${maxRetries})...`
           );
-          return this.startSession(userId, retryCount + 1);
+          return this.startSession(userId, config, retryCount + 1);
         }
 
         return {

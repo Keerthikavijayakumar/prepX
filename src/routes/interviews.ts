@@ -37,7 +37,51 @@ router.post(
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.user!.id;
-      const result = await InterviewService.startSession(userId);
+      const {
+        interview_type,
+        duration_minutes,
+        target_role,
+        target_company,
+        job_description,
+      } = req.body;
+
+      // Validate required fields
+      if (!interview_type || !duration_minutes || !target_role) {
+        res.status(400).json({
+          success: false,
+          error: "MISSING_REQUIRED_FIELDS",
+          message: "interview_type, duration_minutes, and target_role are required",
+        });
+        return;
+      }
+
+      // Validate interview_type
+      if (!["technical", "behavioral", "mixed"].includes(interview_type)) {
+        res.status(400).json({
+          success: false,
+          error: "INVALID_CONFIG",
+          message: "Invalid interview type. Must be technical, behavioral, or mixed",
+        });
+        return;
+      }
+
+      // Validate duration
+      if (![15, 30].includes(duration_minutes)) {
+        res.status(400).json({
+          success: false,
+          error: "INVALID_CONFIG",
+          message: "Duration must be 15 or 30 minutes",
+        });
+        return;
+      }
+
+      const result = await InterviewService.startSession(userId, {
+        interview_type,
+        duration_minutes,
+        target_role: target_role.trim(),
+        target_company: target_company?.trim() || null,
+        job_description: job_description?.trim() || null,
+      });
 
       if (!result.success) {
         const statusCode = result.error === "CAPACITY_FULL" ? 503 : 400;

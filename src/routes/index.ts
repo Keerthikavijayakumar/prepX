@@ -3,6 +3,7 @@ import { healthRouter } from "./health.js";
 import { meRouter } from "./me.js";
 import { livekitRouter } from "./livekit.js";
 import { resumesRouter } from "./resumes.js";
+import { profileRouter } from "./profile.js";
 import { interviewsRouter } from "./interviews.js";
 import agentRouter from "./agent.js";
 
@@ -19,6 +20,9 @@ router.use("/api/livekit", livekitRouter);
 
 // Resume upload and parsing routes
 router.use("/api/resume", resumesRouter);
+
+// Profile routes (user profile data from users table)
+router.use("/api/profile", profileRouter);
 
 // Interview session routes
 router.use("/api/interviews", interviewsRouter);

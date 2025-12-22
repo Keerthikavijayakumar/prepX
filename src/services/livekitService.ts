@@ -1,11 +1,23 @@
 import { AccessToken, type AccessTokenOptions } from "livekit-server-sdk";
 import { RoomAgentDispatch, RoomConfiguration } from "@livekit/protocol";
 import { livekitConfig } from "../config/livekit.js";
+import type { ResumeData } from "../types/resume.js";
 
 export interface LiveKitTokenResult {
   token: string;
   roomName: string;
   wsUrl: string;
+}
+
+export interface AgentMetadata {
+  userId: string;
+  email: string | null;
+  sessionId: string;
+  kind: string;
+  userName?: string;
+  resumeData?: ResumeData;
+  interviewType?: string;
+  jobRole?: string;
 }
 
 export class LiveKitService {
@@ -16,7 +28,8 @@ export class LiveKitService {
     userId: string,
     email: string | null,
     sessionId: string,
-    roomName: string
+    roomName: string,
+    metadata: Partial<AgentMetadata> = {}
   ): Promise<LiveKitTokenResult> {
     const options: AccessTokenOptions = {
       identity: userId,
@@ -39,16 +52,19 @@ export class LiveKitService {
     });
 
     // Dispatch AI interviewer for interview rooms
+    const agentMetadata: AgentMetadata = {
+      userId,
+      email: email ?? null,
+      sessionId,
+      kind: "ai-interview",
+      ...metadata,
+    };
+
     token.roomConfig = new RoomConfiguration({
       agents: [
         new RoomAgentDispatch({
-          agentName: "ai-interviewer", // must match WorkerOptions.agentName
-          metadata: JSON.stringify({
-            userId,
-            email: email ?? null,
-            sessionId,
-            kind: "ai-interview",
-          }),
+          agentName: "panelroom-agent-qa", // must match agent's registered name
+          metadata: JSON.stringify(agentMetadata),
         }),
       ],
     });
