@@ -14,11 +14,12 @@
     "build:prod": "tsc",
     "vercel-build": "tsc",
     "start": "node dist/server.js",
+    "start:dev": "node --env-file=.env.development dist/server.js",
     "start:qa": "node --env-file=.env.qa dist/server.js",
-    "start:prod": "node --env-file=.env.prod dist/server.js",
-    "dev": "nodemon --watch src --ext ts,js,mjs,cjs --exec node --no-warnings --loader ts-node/esm src/server.ts",
-    "dev:qa": "node --env-file=.env.qa --no-warnings --loader ts-node/esm --watch src/server.ts",
-    "dev:prod": "node --env-file=.env.prod --no-warnings --loader ts-node/esm --watch src/server.ts"
+    "start:prod": "node --env-file=.env.production dist/server.js",
+    "dev": "nodemon --watch src --ext ts,js,mjs,cjs --exec node --no-warnings --loader ts-node/esm --env-file=.env.development src/server.ts",
+    "dev:qa": "nodemon --watch src --ext ts,js,mjs,cjs --exec node --no-warnings --loader ts-node/esm --env-file=.env.qa src/server.ts",
+    "dev:prod": "nodemon --watch src --ext ts,js,mjs,cjs --exec node --no-warnings --loader ts-node/esm --env-file=.env.production src/server.ts"
   },
   "keywords": [],
   "author": "",
