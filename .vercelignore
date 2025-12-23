@@ -18,5 +18,12 @@ npm-debug.log*
 .DS_Store
 .vscode
 .idea
+
+# Documentation (keep essential docs)
 *.md
 !README.md
+!MIGRATIONS.md
+!VERCEL_SETUP.md
+
+# IMPORTANT: Do NOT ignore supabase directory - needed for migrations
+# supabase/
