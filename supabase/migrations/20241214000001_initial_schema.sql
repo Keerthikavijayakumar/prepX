@@ -6,19 +6,6 @@
 -- TABLES
 -- ============================================================================
 
--- Users table (extends auth.users)
-CREATE TABLE IF NOT EXISTS public.users (
-  id UUID NOT NULL,
-  name TEXT NOT NULL,
-  email TEXT NOT NULL UNIQUE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
-  resume_id UUID,
-  completed_interviews_count INTEGER DEFAULT 0,
-  CONSTRAINT users_pkey PRIMARY KEY (id),
-  CONSTRAINT users_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE,
-  CONSTRAINT users_resume_id_fkey FOREIGN KEY (resume_id) REFERENCES public.resumes(id) ON DELETE SET NULL
-);
-
 -- Resumes table
 CREATE TABLE IF NOT EXISTS public.resumes (
   id UUID NOT NULL DEFAULT gen_random_uuid(),
@@ -34,6 +21,19 @@ CREATE TABLE IF NOT EXISTS public.resumes (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
   CONSTRAINT resumes_pkey PRIMARY KEY (id),
   CONSTRAINT resumes_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+
+-- Users table (extends auth.users)
+CREATE TABLE IF NOT EXISTS public.users (
+  id UUID NOT NULL,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+  resume_id UUID,
+  completed_interviews_count INTEGER DEFAULT 0,
+  CONSTRAINT users_pkey PRIMARY KEY (id),
+  CONSTRAINT users_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE,
+  CONSTRAINT users_resume_id_fkey FOREIGN KEY (resume_id) REFERENCES public.resumes(id) ON DELETE SET NULL
 );
 
 -- Interview sessions table

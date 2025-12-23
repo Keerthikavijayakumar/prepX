@@ -1,20 +1,28 @@
 {
-  "name": "talentflow-be",
+  "name": "panelroom-be",
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
   "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "build": "tsc",
     "build:qa": "tsc",
     "build:prod": "tsc",
+    "vercel-build": "tsc",
+    "migrate": "node run-migrations-node.js",
+    "migrations": "npx supabase db push",
+    "migrations:local": "npx supabase db reset",
     "start": "node dist/server.js",
+    "start:dev": "node --env-file=.env.development dist/server.js",
     "start:qa": "node --env-file=.env.qa dist/server.js",
-    "start:prod": "node --env-file=.env.prod dist/server.js",
-    "dev": "nodemon --watch src --ext ts,js,mjs,cjs --exec node --no-warnings --loader ts-node/esm src/server.ts",
-    "dev:qa": "node --env-file=.env.qa --no-warnings --loader ts-node/esm --watch src/server.ts",
-    "dev:prod": "node --env-file=.env.prod --no-warnings --loader ts-node/esm --watch src/server.ts"
+    "start:prod": "node --env-file=.env.production dist/server.js",
+    "dev": "nodemon --watch src --ext ts,js,mjs,cjs --exec node --no-warnings --loader ts-node/esm --env-file=.env.development src/server.ts",
+    "dev:qa": "nodemon --watch src --ext ts,js,mjs,cjs --exec node --no-warnings --loader ts-node/esm --env-file=.env.qa src/server.ts",
+    "dev:prod": "nodemon --watch src --ext ts,js,mjs,cjs --exec node --no-warnings --loader ts-node/esm --env-file=.env.production src/server.ts"
   },
   "keywords": [],
   "author": "",
@@ -28,6 +36,7 @@
     "livekit-server-sdk": "^2.14.2",
     "mammoth": "^1.11.0",
     "multer": "^2.0.2",
+    "pg": "^8.11.3",
     "pdf.js-extract": "^0.2.1",
     "zod": "^4.2.1"
   },
@@ -36,6 +45,7 @@
     "@types/multer": "^2.0.0",
     "@types/node": "^24.9.2",
     "nodemon": "^3.1.10",
+    "supabase": "^1.200.3",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3"
   }
