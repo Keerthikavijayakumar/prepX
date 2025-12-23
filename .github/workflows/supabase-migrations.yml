@@ -6,28 +6,61 @@ on:
       - qa
       - master
 
+permissions:
+  contents: read
+
 jobs:
   migrate-and-deploy:
     runs-on: ubuntu-latest
 
+    # Use github.ref_name to pick environment; map master -> production, else qa
     environment: ${{ github.ref_name == 'master' && 'production' || 'preview' }}
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repo
+        uses: actions/checkout@v4
 
-      # Install Supabase CLI
+      - name: Setup Node (optional, if your build needs it)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
+        with:
+          version: latest
 
-      # Run migrations
-      - name: Run Supabase migrations
+      - name: Verify Supabase CLI
+        run: supabase --version
+
+      # Link to the Supabase project non-interactively.
+      # SUPABASE_DB_PASSWORD must be provided as an env secret to avoid interactive prompt.
+      - name: Link Supabase project
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
-          supabase link --project-ref ${{ secrets.SUPABASE_PROJECT_REF }}
+          # Link the local project directory to remote project ref in .supabase/project-ref (non-interactive).
+          # Note: avoid passing --password on the command line; provide via env var SUPABASE_DB_PASSWORD.
+          supabase link --project-ref "${{ secrets.SUPABASE_PROJECT_REF }}" --non-interactive
+
+      - name: Run Supabase migrations (push)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          # Optional: run a diff first (dry-run) in PRs or QA; skip on master or use conditional.
+          # supabase db diff --from-ref origin/master || true
+
+          # Apply migrations to the linked remote database:
           supabase db push
 
-      # Trigger Vercel deploy ONLY if migrations succeed
-      - name: Trigger Vercel deploy
+      # Optional: run migrations verification tests here (unit/integration tests)
+
+      - name: Trigger Vercel deploy (only if migrations succeed)
+        env:
+          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
         run: |
-          curl -X POST "${{ secrets.VERCEL_DEPLOY_HOOK }}"
+          # Use POST to the Deploy Hook URL (Vercel documentation allows GET/POST).
+          # We fail the job if curl returns non-zero so deploy step is atomic with migrations.
+          curl -sS -X POST "${VERCEL_DEPLOY_HOOK}"
