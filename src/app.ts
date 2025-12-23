@@ -22,7 +22,7 @@ app.use((req, res, next) => {
   next();
 });
 
-// CORS configuration for both development and production
+// CORS configuration for both development and production.
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   const allowedOrigins = [
