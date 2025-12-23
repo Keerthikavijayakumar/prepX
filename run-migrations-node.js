@@ -25,18 +25,53 @@ if (!databaseUrl) {
 console.log('✅ DATABASE_URL is set');
 console.log('🔄 Running database migrations...\n');
 
-// Create a new PostgreSQL client
+// Log the database URL format (without exposing credentials)
+const sanitizedUrl = databaseUrl.replace(/:[^:@]+@/, ':****@');
+console.log(`🔍 Using database URL format: ${sanitizedUrl}`);
+
+// Check if the URL looks like a Supabase URL
+if (!databaseUrl.includes('supabase.co') && !databaseUrl.includes('pooler.supabase.com')) {
+  console.warn('⚠️ Warning: The DATABASE_URL doesn\'t appear to be a Supabase URL');
+  console.warn('   Expected format: postgresql://postgres:[PASSWORD]@db.[PROJECT-ID].supabase.co:5432/postgres');
+}
+
+// Parse the URL to get components
+try {
+  const dbUrl = new URL(databaseUrl);
+  console.log(`🔍 Host: ${dbUrl.hostname}`);
+  console.log(`🔍 Port: ${dbUrl.port || '5432'}`);
+  console.log(`🔍 Database: ${dbUrl.pathname.substring(1)}`);
+} catch (err) {
+  console.warn(`⚠️ Warning: Unable to parse DATABASE_URL: ${err.message}`);
+}
+
+// Create a new PostgreSQL client with more options
 const client = new pg.Client({
   connectionString: databaseUrl,
-  ssl: { rejectUnauthorized: false } // Required for Supabase
+  ssl: { rejectUnauthorized: false }, // Required for Supabase
+  connectionTimeoutMillis: 10000, // 10 seconds
+  query_timeout: 30000 // 30 seconds
 });
 
 async function runMigrations() {
   try {
     // Connect to the database
     console.log('🔌 Connecting to database...');
-    await client.connect();
-    console.log('✅ Connected to database');
+    try {
+      await client.connect();
+      console.log('✅ Connected to database');
+    } catch (err) {
+      console.error('❌ Database connection failed:', err.message);
+      console.error('\n📋 Troubleshooting tips:');
+      console.error('1. Check that DATABASE_URL is correct');
+      console.error('2. Ensure your database password is correct');
+      console.error('3. Verify that the Supabase project ID is correct');
+      console.error('4. Check if your IP is allowed in Supabase dashboard');
+      console.error('5. Try using the direct connection string instead of pooler');
+      console.error('\n📖 Example connection string:');
+      console.error('   postgresql://postgres:password@db.ebrtnqezvsuovktkfgzk.supabase.co:5432/postgres');
+      throw new Error(`Database connection failed: ${err.message}`);
+    }
 
     // Create migrations schema and table if they don't exist
     console.log('🔄 Creating migrations tracking table if it doesn\'t exist...');

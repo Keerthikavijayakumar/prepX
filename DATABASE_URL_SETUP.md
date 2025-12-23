@@ -2,12 +2,14 @@
 
 ## ❌ Current Error
 
-You're seeing this error because `DATABASE_URL` is not set in Vercel:
+You're seeing a connection error with your database:
 
 ```
-flag needs an argument: --db-url
+connect ENETUNREACH 2406:da1a:6b0:f61c:6fc8:5675:b6f9:7beb:5432 - Local (:::0)
 Error: Command "npm run vercel-build" exited with 1
 ```
+
+This is happening because the connection string is using an IPv6 address instead of a hostname.
 
 ## ✅ Solution: Add DATABASE_URL to Vercel
 
@@ -16,7 +18,7 @@ Error: Command "npm run vercel-build" exited with 1
 1. **Go to Supabase Dashboard**
 
    - Visit: https://supabase.com/dashboard
-   - Select your project
+   - Select your project (ebrtnqezvsuovktkfgzk)
 
 2. **Navigate to Database Settings**
 
@@ -27,19 +29,23 @@ Error: Command "npm run vercel-build" exited with 1
 
    - Scroll down to **Connection string** section
    - Select **URI** tab (not Prisma, not JDBC)
-   - Select **Transaction** mode (recommended for migrations)
-   - You'll see something like:
+   - **IMPORTANT: Use the DIRECT CONNECTION, not the pooler**
+   - Your connection string should look like this:
+     ```
+     postgresql://postgres:[YOUR-PASSWORD]@db.ebrtnqezvsuovktkfgzk.supabase.co:5432/postgres
+     ```
+   - **DO NOT USE** the pooler connection string that looks like:
      ```
      postgresql://postgres.[PROJECT-REF]:[YOUR-PASSWORD]@aws-0-us-west-1.pooler.supabase.com:6543/postgres
      ```
-   - Or for direct connection:
-     ```
-     postgresql://postgres:[YOUR-PASSWORD]@db.[PROJECT-REF].supabase.co:5432/postgres
-     ```
+   - The pooler connection is causing the IPv6 error
 
 4. **Replace the Password**
    - Replace `[YOUR-PASSWORD]` with your actual database password
    - If you don't remember it, you can reset it in the Database settings
+   - Click on **Database Password** in the sidebar
+   - Click **Reset Database Password**
+   - Copy the new password and use it in your connection string
 
 ### Step 2: Add to Vercel Environment Variables
 
@@ -82,16 +88,16 @@ After adding the environment variable:
 
 ## 📋 Example Connection Strings
 
-### Transaction Mode (Recommended for Migrations)
+### Direct Connection (USE THIS ONE)
+
+```
+postgresql://postgres:MySecurePassword123@db.ebrtnqezvsuovktkfgzk.supabase.co:5432/postgres
+```
+
+### Transaction Mode Pooler (DO NOT USE - Causes IPv6 errors)
 
 ```
 postgresql://postgres.abcdefghijklmnop:MySecurePassword123@aws-0-us-west-1.pooler.supabase.com:6543/postgres
-```
-
-### Direct Connection
-
-```
-postgresql://postgres:MySecurePassword123@db.abcdefghijklmnop.supabase.co:5432/postgres
 ```
 
 ### What Each Part Means:
@@ -99,7 +105,7 @@ postgresql://postgres:MySecurePassword123@db.abcdefghijklmnop.supabase.co:5432/p
 - `postgresql://` - Protocol
 - `postgres` - Username (default for Supabase)
 - `MySecurePassword123` - Your database password
-- `db.abcdefghijklmnop.supabase.co` - Your database host
+- `db.ebrtnqezvsuovktkfgzk.supabase.co` - Your database host
 - `5432` - PostgreSQL port
 - `postgres` - Database name
 
@@ -112,26 +118,22 @@ postgresql://postgres:MySecurePassword123@db.abcdefghijklmnop.supabase.co:5432/p
 
 ## 🧪 Testing Your Connection String
 
-You can test if your connection string works using `psql`:
+We've included a test script to verify your connection string. Run it locally:
 
 ```bash
-psql "postgresql://postgres:YOUR_PASSWORD@db.YOUR_PROJECT_REF.supabase.co:5432/postgres"
+# Install pg package if needed
+npm install pg
+
+# Run the test script with your connection string
+node test-db-connection.js "postgresql://postgres:YOUR_PASSWORD@db.ebrtnqezvsuovktkfgzk.supabase.co:5432/postgres"
 ```
 
-Or using Node.js:
+This will verify that:
 
-```javascript
-const { Client } = require("pg");
-const client = new Client({
-  connectionString: process.env.DATABASE_URL,
-});
-
-client
-  .connect()
-  .then(() => console.log("✅ Connected!"))
-  .catch((err) => console.error("❌ Error:", err))
-  .finally(() => client.end());
-```
+1. The connection works
+2. The database is accessible
+3. The migrations table exists (if migrations have been run)
+4. List all tables in the public schema
 
 ## 🔍 Verifying It's Set Correctly
 
