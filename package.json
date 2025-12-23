@@ -1,14 +1,18 @@
 {
-  "name": "talentflow-be",
+  "name": "panelroom-be",
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
   "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "build": "tsc",
     "build:qa": "tsc",
     "build:prod": "tsc",
+    "vercel-build": "tsc",
     "start": "node dist/server.js",
     "start:qa": "node --env-file=.env.qa dist/server.js",
     "start:prod": "node --env-file=.env.prod dist/server.js",

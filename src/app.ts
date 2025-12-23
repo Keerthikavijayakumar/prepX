@@ -22,23 +22,54 @@ app.use((req, res, next) => {
   next();
 });
 
-// Dynamic CORS for development (allows any localhost origin)
+// CORS configuration for both development and production
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  
-  // Allow any localhost or 127.0.0.1 origin
-  if (origin && (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:"))) {
-    res.header("Access-Control-Allow-Origin", origin);
+  const allowedOrigins = [
+    // Development origins
+    /^http:\/\/localhost:\d+$/,
+    /^http:\/\/127\.0\.0\.1:\d+$/,
+    // Production origins - update with your actual domains
+    /^https:\/\/.*\.vercel\.app$/,
+    /^https:\/\/panelroom\.vercel\.app$/,
+    /^https:\/\/panelroom-fe\.vercel\.app$/,
+    // Add your custom domain if you have one
+    // "https://yourdomain.com"
+  ];
+
+  // Check if the origin is allowed
+  if (origin) {
+    const isAllowed = allowedOrigins.some((pattern) => {
+      return typeof pattern === "string"
+        ? pattern === origin
+        : pattern.test(origin);
+    });
+
+    if (isAllowed) {
+      res.header("Access-Control-Allow-Origin", origin);
+    } else {
+      // Default fallback for non-allowed origins
+      res.header(
+        "Access-Control-Allow-Origin",
+        "https://panelroom-fe.vercel.app"
+      );
+    }
   } else {
     // Default fallback for direct access or non-browser tools
-    res.header("Access-Control-Allow-Origin", "http://localhost:3000");
+    res.header(
+      "Access-Control-Allow-Origin",
+      "https://panelroom-fe.vercel.app"
+    );
   }
 
   res.header(
     "Access-Control-Allow-Headers",
     "Origin, X-Requested-With, Content-Type, Accept, Authorization"
   );
-  res.header("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+  res.header(
+    "Access-Control-Allow-Methods",
+    "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+  );
   res.header("Access-Control-Allow-Credentials", "true");
 
   if (req.method === "OPTIONS") {
@@ -50,10 +81,10 @@ app.use((req, res, next) => {
 
 // Basic healthcheck endpoint for uptime monitoring and load balancers
 app.get("/health", (_req, res) => {
-  res.json({ 
+  res.json({
     status: "ok",
     timestamp: new Date().toISOString(),
-    environment: process.env.NODE_ENV || 'development',
+    environment: process.env.NODE_ENV || "development",
   });
 });
 
@@ -66,4 +97,6 @@ app.use(notFoundHandler);
 // Centralized error handler
 app.use(errorHandler);
 
+// Export as both named and default export for compatibility
 export { app };
+export default app;
