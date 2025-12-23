@@ -33,45 +33,77 @@ npm start       # Run production server
 
 ## 🌐 Deployment to Vercel
 
+This application is configured for deployment on Vercel using the official Supabase CLI for database migrations.
+
 ### Prerequisites
 
 1. A Vercel account
-2. The Vercel CLI installed: `npm i -g vercel`
+2. Supabase project with the following environment variables:
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `DATABASE_URL` (PostgreSQL connection string)
+   - `LIVEKIT_API_KEY`
+   - `LIVEKIT_API_SECRET`
+   - `LIVEKIT_URL`
+   - `GEMINI_API_KEY`
+   - `AGENT_NAME`
+   - `FRONTEND_URL`
+
+### Getting DATABASE_URL
+
+Get your PostgreSQL connection string from Supabase:
+
+1. Go to Supabase Dashboard → Project Settings → Database
+2. Copy the "Connection String" (URI format, Transaction mode)
+3. Replace `[YOUR-PASSWORD]` with your actual database password
+4. Format: `postgresql://postgres:[PASSWORD]@db.[PROJECT-REF].supabase.co:5432/postgres`
 
 ### Deployment Steps
 
-1. **Login to Vercel**
+1. **Connect your repository to Vercel:**
 
-   ```bash
-   vercel login
-   ```
+   - Go to [Vercel Dashboard](https://vercel.com/dashboard)
+   - Click "Add New Project"
+   - Import your Git repository
 
-2. **Deploy to Vercel**
+2. **Configure Environment Variables:**
 
-   ```bash
-   vercel
-   ```
+   - In your Vercel project settings, go to "Environment Variables"
+   - Add all the required environment variables listed above
+   - **Important:** Make sure to add `DATABASE_URL` for migrations to work
 
-   Follow the prompts to link to your Vercel project.
+3. **Deploy:**
+   - Vercel will automatically deploy your application
+   - The build process will:
+     - Compile TypeScript to JavaScript
+     - Run database migrations using Supabase CLI (`npx supabase db push`)
+     - Deploy the Express app as a serverless function
 
-3. **Set Environment Variables**
+### Environment-Specific Deployments
 
-   In the Vercel dashboard, go to your project settings and add the following environment variables:
+- **Development:** Uses `.env.development` locally
+- **QA:** Uses `.env.qa` - deploy to a separate Vercel project
+- **Production:** Uses environment variables set in Vercel dashboard
 
-   - `SUPABASE_URL`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - `LIVEKIT_URL`
-   - `LIVEKIT_API_KEY`
-   - `LIVEKIT_API_SECRET`
-   - `AGENT_SECRET_KEY`
-   - `FRONTEND_URL` (set to your frontend URL)
-   - `NODE_ENV` (set to `production`)
+### Database Migrations
 
-4. **Production Deployment**
+Database migrations are managed using the **Supabase CLI** (official recommended approach).
 
-   ```bash
-   vercel --prod
-   ```
+**Creating a new migration:**
+
+```bash
+npx supabase migration new <migration_name>
+```
+
+**Testing migrations locally:**
+
+```bash
+npx supabase db reset
+```
+
+**Migrations run automatically on Vercel deployment** via the `vercel-build` script.
+
+See [MIGRATIONS.md](./MIGRATIONS.md) for detailed migration documentation.
 
 ### Dependencies
 

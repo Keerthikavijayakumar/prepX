@@ -12,11 +12,9 @@
     "build": "tsc",
     "build:qa": "tsc",
     "build:prod": "tsc",
-    "vercel-build": "tsc && FORCE_MIGRATIONS=true node build-migrations.js",
-    "migrations": "node build-migrations.js",
-    "migrations:dev": "node --env-file=.env.development build-migrations.js",
-    "migrations:qa": "node --env-file=.env.qa build-migrations.js",
-    "migrations:prod": "node --env-file=.env.production build-migrations.js",
+    "vercel-build": "tsc && npx supabase db push --db-url $DATABASE_URL",
+    "migrations": "npx supabase db push",
+    "migrations:local": "npx supabase db reset",
     "start": "node dist/server.js",
     "start:dev": "node --env-file=.env.development dist/server.js",
     "start:qa": "node --env-file=.env.qa dist/server.js",
@@ -37,7 +35,6 @@
     "livekit-server-sdk": "^2.14.2",
     "mammoth": "^1.11.0",
     "multer": "^2.0.2",
-    "node-fetch": "^3.3.2",
     "pdf.js-extract": "^0.2.1",
     "zod": "^4.2.1"
   },
@@ -46,6 +43,7 @@
     "@types/multer": "^2.0.0",
     "@types/node": "^24.9.2",
     "nodemon": "^3.1.10",
+    "supabase": "^1.200.3",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3"
   }

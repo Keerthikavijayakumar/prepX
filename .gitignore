@@ -41,3 +41,6 @@ Thumbs.db
 # Uploads (keep directory, ignore contents)
 uploads/*
 !uploads/.gitkeep
+
+# Backup files
+*.backup

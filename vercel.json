@@ -6,8 +6,7 @@
       "use": "@vercel/node",
       "config": {
         "includeFiles": [
-          "supabase/migrations/**", 
-          "build-migrations.js"
+          "supabase/**"
         ]
       }
     }
@@ -17,6 +16,5 @@
       "src": "/(.*)",
       "dest": "src/server.ts"
     }
-  ],
-  "buildCommand": "npm run vercel-build"
+  ]
 }
