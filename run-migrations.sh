@@ -25,8 +25,81 @@ echo "✅ DATABASE_URL is set"
 echo "🔄 Running database migrations..."
 echo ""
 
-# Run migrations using Supabase CLI
-npx supabase db push --db-url "$DATABASE_URL"
+# Try two different approaches for migrations
+
+# First try: Use Supabase CLI with project ID
+echo "Approach 1: Using Supabase CLI with project ID..."
+npx supabase db push --db-url "$DATABASE_URL" || {
+    # If that fails, try direct SQL approach
+    echo ""
+    echo "Supabase CLI approach failed, trying direct SQL approach..."
+    echo ""
+    
+    # Extract SQL files and sort them
+    MIGRATION_DIR="./supabase/migrations"
+    
+    if [ ! -d "$MIGRATION_DIR" ]; then
+        echo "❌ Migration directory not found: $MIGRATION_DIR"
+        exit 1
+    fi
+    
+    echo "📂 Found migration directory: $MIGRATION_DIR"
+    
+    # Create migrations table if it doesn't exist
+    echo "🔄 Creating migrations tracking table if it doesn't exist..."
+    psql "$DATABASE_URL" -c "
+        CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (
+            version text NOT NULL,
+            statements text[],
+            name text,
+            PRIMARY KEY (version)
+        );
+    " || {
+        echo "❌ Failed to create migrations table. Creating schema first..."
+        psql "$DATABASE_URL" -c "CREATE SCHEMA IF NOT EXISTS supabase_migrations;" && \
+        psql "$DATABASE_URL" -c "
+            CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (
+                version text NOT NULL,
+                statements text[],
+                name text,
+                PRIMARY KEY (version)
+            );
+        "
+    }
+    
+    # Get list of already applied migrations
+    echo "📋 Checking for already applied migrations..."
+    APPLIED_MIGRATIONS=$(psql "$DATABASE_URL" -t -c "SELECT version FROM supabase_migrations.schema_migrations ORDER BY version;")
+    
+    # Process each migration file
+    for MIGRATION_FILE in $(find "$MIGRATION_DIR" -name "*.sql" | sort); do
+        FILENAME=$(basename "$MIGRATION_FILE")
+        VERSION=${FILENAME%%_*}
+        
+        # Check if migration has already been applied
+        if echo "$APPLIED_MIGRATIONS" | grep -q "$VERSION"; then
+            echo "✅ Migration already applied: $FILENAME"
+            continue
+        fi
+        
+        echo "🔄 Applying migration: $FILENAME"
+        
+        # Apply the migration
+        if psql "$DATABASE_URL" -f "$MIGRATION_FILE"; then
+            # Record the migration
+            NAME=${FILENAME#*_}
+            NAME=${NAME%.sql}
+            echo "📝 Recording migration in tracking table: $VERSION - $NAME"
+            
+            psql "$DATABASE_URL" -c "INSERT INTO supabase_migrations.schema_migrations (version, statements, name) VALUES ('$VERSION', '{"applied"}', '$NAME');"
+            
+            echo "✅ Successfully applied migration: $FILENAME"
+        else
+            echo "❌ Failed to apply migration: $FILENAME"
+            exit 1
+        fi
+    done
+}
 
 MIGRATION_EXIT_CODE=$?
 

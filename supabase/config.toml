@@ -4,7 +4,7 @@
 [project]
 # Your Supabase project reference ID
 # Get this from: https://supabase.com/dashboard/project/_/settings/general
-# project_id = "your-project-ref"
+project_id = "ebrtnqezvsuovktkfgzk"
 
 [api]
 enabled = true

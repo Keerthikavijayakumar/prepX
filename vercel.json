@@ -7,7 +7,8 @@
       "config": {
         "includeFiles": [
           "supabase/**",
-          "run-migrations.sh"
+          "run-migrations.sh",
+          "run-migrations-node.js"
         ]
       }
     }

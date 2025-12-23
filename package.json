@@ -12,8 +12,8 @@
     "build": "tsc",
     "build:qa": "tsc",
     "build:prod": "tsc",
-    "vercel-build": "tsc && bash run-migrations.sh",
-    "migrate": "bash run-migrations.sh",
+    "vercel-build": "tsc && node run-migrations-node.js",
+    "migrate": "node run-migrations-node.js",
     "migrations": "npx supabase db push",
     "migrations:local": "npx supabase db reset",
     "start": "node dist/server.js",
@@ -36,6 +36,7 @@
     "livekit-server-sdk": "^2.14.2",
     "mammoth": "^1.11.0",
     "multer": "^2.0.2",
+    "pg": "^8.11.3",
     "pdf.js-extract": "^0.2.1",
     "zod": "^4.2.1"
   },
