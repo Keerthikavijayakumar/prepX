@@ -19,12 +19,19 @@ if (!supabaseUrl || !supabaseKey) {
   process.exit(1);
 }
 
+// Initialize Supabase client with the latest API options
 const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {
     autoRefreshToken: false,
     persistSession: false
+  },
+  db: {
+    schema: 'public'
   }
 });
+
+// Log connection attempt
+console.log(`🔌 Connecting to Supabase at ${supabaseUrl.substring(0, 20)}...`);
 
 // Path to migration files
 const migrationsDir = path.join(__dirname, 'supabase', 'migrations');
@@ -53,19 +60,32 @@ async function runMigrations() {
     console.log(`📋 Found ${migrationFiles.length} migration files.`);
     
     // Create migrations table if it doesn't exist
-    await supabase.rpc('create_migrations_table_if_not_exists').catch(async () => {
-      // If RPC doesn't exist, create the table directly
-      await supabase.from('_migrations').select('*').limit(1).catch(async () => {
+    try {
+      // Try to call RPC if it exists
+      await supabase.rpc('create_migrations_table_if_not_exists');
+    } catch (error) {
+      // If RPC doesn't exist, try to check if the table exists
+      try {
+        await supabase.from('_migrations').select('*').limit(1);
+      } catch (tableError) {
+        // If table doesn't exist, create it
         console.log('📦 Creating migrations tracking table...');
-        await supabase.query(`
-          CREATE TABLE IF NOT EXISTS _migrations (
-            id SERIAL PRIMARY KEY,
-            name TEXT UNIQUE NOT NULL,
-            executed_at TIMESTAMPTZ DEFAULT NOW()
-          );
-        `);
-      });
-    });
+        try {
+          // Use the correct API for executing raw SQL
+          await supabase.sql(`
+            CREATE TABLE IF NOT EXISTS _migrations (
+              id SERIAL PRIMARY KEY,
+              name TEXT UNIQUE NOT NULL,
+              executed_at TIMESTAMPTZ DEFAULT NOW()
+            );
+          `);
+          console.log('✅ Migrations table created successfully.');
+        } catch (createError) {
+          console.error('❌ Failed to create migrations table:', createError);
+          throw createError;
+        }
+      }
+    }
     
     // Get already executed migrations
     const { data: executedMigrations, error } = await supabase
@@ -90,10 +110,14 @@ async function runMigrations() {
       
       try {
         const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
-        const { error } = await supabase.query(sql);
         
-        if (error) {
-          console.error(`❌ Failed to execute migration ${file}:`, error);
+        try {
+          // Execute the SQL migration using the correct API
+          const result = await supabase.sql(sql);
+          
+          // Success - no error handling needed here as errors will be caught in the catch block
+        } catch (queryError) {
+          console.error(`❌ Error executing migration ${file}:`, queryError);
           process.exit(1);
         }
         
@@ -121,5 +145,15 @@ async function runMigrations() {
   }
 }
 
+// Print environment information for debugging
+console.log('Environment information:');
+console.log(`- Node.js version: ${process.version}`);
+console.log(`- Current directory: ${__dirname}`);
+console.log(`- Migrations directory: ${migrationsDir}`);
+console.log(`- Environment: ${process.env.NODE_ENV || 'not set'}`);
+
 // Run migrations
-runMigrations();
+runMigrations().catch(error => {
+  console.error('Unhandled error in migration process:', error);
+  process.exit(1);
+});

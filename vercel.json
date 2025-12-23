@@ -5,7 +5,10 @@
       "src": "src/server.ts",
       "use": "@vercel/node",
       "config": {
-        "includeFiles": ["supabase/migrations/**"]
+        "includeFiles": [
+          "supabase/migrations/**", 
+          "build-migrations.js"
+        ]
       }
     }
   ],
