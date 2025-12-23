@@ -13,6 +13,8 @@ supabase/
 └── README.md                                 # This file
 ```
 
+
+
 ## 🗄️ Database Schema
 
 ### Tables
