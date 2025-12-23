@@ -1,4 +1,4 @@
-name: Migrate DB and Deploy
+name: Supabase Migrations
 
 on:
   push:
@@ -6,50 +6,29 @@ on:
       - qa
       - master
 
-permissions:
-  contents: read
-
 jobs:
-  migrate-and-deploy:
+  migrate:
     runs-on: ubuntu-latest
 
-    # qa branch → qa environment
-    # master branch → production environment
     environment: ${{ github.ref_name == 'master' && 'production' || 'preview' }}
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
           version: latest
 
-      - name: Verify Supabase CLI
-        run: supabase --version
-
-      # 🔗 Link project (NON-INTERACTIVE)
-      - name: Link Supabase project
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
-        run: |
-          supabase link \
-            --project-ref "$SUPABASE_PROJECT_REF" \
-            --yes
-
-      # 🚀 Apply migrations
       - name: Run Supabase migrations
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
+          supabase link --project-ref ${{ secrets.SUPABASE_PROJECT_REF }}
           supabase db push
 
-      # 🌐 Trigger Vercel deploy ONLY if migrations succeed
-      - name: Trigger Vercel deploy
+      # 🚀 Trigger Vercel deploy ONLY if migrations succeed
+      - name: Trigger Vercel deployment
         env:
           VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
         run: |
