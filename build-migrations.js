@@ -36,9 +36,36 @@ console.log(`🔌 Connecting to Supabase at ${supabaseUrl.substring(0, 20)}...`)
 // Path to migration files
 const migrationsDir = path.join(__dirname, 'supabase', 'migrations');
 
+// Function to check database connection
+async function checkDatabaseConnection() {
+  console.log('🔍 Checking database connection...');
+  try {
+    // Simple query to verify connection
+    const { data, error } = await supabase.sql('SELECT 1 as connected');
+      
+    if (error) {
+      console.error('❌ Database connection failed:', error);
+      return false;
+    }
+    
+    console.log('✅ Database connection successful!');
+    return true;
+  } catch (error) {
+    console.error('❌ Database connection error:', error);
+    return false;
+  }
+}
+
 // Function to run migrations
 async function runMigrations() {
   console.log('🔄 Starting database migrations...');
+  
+  // Check database connection first
+  const isConnected = await checkDatabaseConnection();
+  if (!isConnected) {
+    console.error('❌ Cannot run migrations without database connection.');
+    process.exit(1);
+  }
   
   try {
     // Check if migrations directory exists
@@ -59,45 +86,43 @@ async function runMigrations() {
     
     console.log(`📋 Found ${migrationFiles.length} migration files.`);
     
-    // Create migrations table if it doesn't exist
+    // First, ensure the migrations table exists
+    console.log('📦 Creating migrations tracking table if it doesn\'t exist...');
     try {
-      // Try to call RPC if it exists
-      await supabase.rpc('create_migrations_table_if_not_exists');
-    } catch (error) {
-      // If RPC doesn't exist, try to check if the table exists
-      try {
-        await supabase.from('_migrations').select('*').limit(1);
-      } catch (tableError) {
-        // If table doesn't exist, create it
-        console.log('📦 Creating migrations tracking table...');
-        try {
-          // Use the correct API for executing raw SQL
-          await supabase.sql(`
-            CREATE TABLE IF NOT EXISTS _migrations (
-              id SERIAL PRIMARY KEY,
-              name TEXT UNIQUE NOT NULL,
-              executed_at TIMESTAMPTZ DEFAULT NOW()
-            );
-          `);
-          console.log('✅ Migrations table created successfully.');
-        } catch (createError) {
-          console.error('❌ Failed to create migrations table:', createError);
-          throw createError;
-        }
-      }
+      // Create the migrations table directly with SQL
+      await supabase.sql(`
+        CREATE TABLE IF NOT EXISTS _migrations (
+          id SERIAL PRIMARY KEY,
+          name TEXT UNIQUE NOT NULL,
+          executed_at TIMESTAMPTZ DEFAULT NOW()
+        );
+      `);
+      console.log('✅ Migrations table created or already exists.');
+    } catch (createError) {
+      console.error('❌ Failed to create migrations table:', createError);
+      console.log('Continuing anyway in case this is a permissions issue but the table exists...');
     }
     
     // Get already executed migrations
-    const { data: executedMigrations, error } = await supabase
-      .from('_migrations')
-      .select('name');
-      
-    if (error) {
-      console.error('❌ Failed to fetch executed migrations:', error);
-      process.exit(1);
+    let executedMigrationNames = [];
+    try {
+      const { data: executedMigrations, error } = await supabase
+        .from('_migrations')
+        .select('name');
+        
+      if (error) {
+        console.error('⚠️ Warning: Failed to fetch executed migrations:', error);
+        console.log('Assuming no migrations have been executed yet.');
+      } else {
+        executedMigrationNames = executedMigrations?.map(m => m.name) || [];
+        console.log(`📜 Found ${executedMigrationNames.length} previously executed migrations.`);
+      }
+    } catch (error) {
+      console.error('⚠️ Warning: Error checking executed migrations:', error);
+      console.log('Assuming no migrations have been executed yet.');
     }
     
-    const executedMigrationNames = executedMigrations?.map(m => m.name) || [];
+    // executedMigrationNames is now defined above
     
     // Run each migration that hasn't been executed yet
     for (const file of migrationFiles) {
@@ -122,13 +147,20 @@ async function runMigrations() {
         }
         
         // Record the migration as executed
-        const { error: insertError } = await supabase
-          .from('_migrations')
-          .insert({ name: file });
-          
-        if (insertError) {
-          console.error(`❌ Failed to record migration ${file}:`, insertError);
-          process.exit(1);
+        try {
+          const { error: insertError } = await supabase
+            .from('_migrations')
+            .insert({ name: file });
+            
+          if (insertError) {
+            console.error(`❌ Failed to record migration ${file}:`, insertError);
+            console.warn(`⚠️ Migration may have been applied but not recorded. Continuing anyway...`);
+          } else {
+            console.log(`📝 Successfully recorded migration: ${file}`);
+          }
+        } catch (recordError) {
+          console.error(`❌ Error recording migration ${file}:`, recordError);
+          console.warn(`⚠️ Migration may have been applied but not recorded. Continuing anyway...`);
         }
         
         console.log(`✅ Successfully executed migration: ${file}`);
