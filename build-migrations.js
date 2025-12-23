@@ -66,11 +66,13 @@ async function checkDatabaseConnection() {
       console.log('✅ Database connection confirmed (unexpected success)');
       return true;
     } catch (fallbackErr) {
-      // Check if the error is just about the table not existing
-      // which is actually good - means we're connected
-      if (fallbackErr.message && fallbackErr.message.includes('does not exist')) {
+      // For Supabase, a PGRST205 error with 'Could not find the table' message
+      // actually indicates a successful connection - the table doesn't exist but DB is connected
+      if (fallbackErr.message && fallbackErr.message.includes('Could not find the table') ||
+          fallbackErr.code === 'PGRST205' ||
+          fallbackErr.message && fallbackErr.message.includes('does not exist')) {
         // This is actually a successful connection
-        console.log('✅ Database connection confirmed (table not found error is expected)');
+        console.log('✅ Database connection confirmed! (Table not found error is expected)');
         return true;
       }
       // Otherwise it's a real connection error
@@ -88,14 +90,19 @@ async function checkDatabaseConnection() {
 }
 
 // Function to run migrations
-async function runMigrations() {
+async function runMigrations(skipConnectionCheck = false) {
   console.log('🔄 Starting database migrations...');
   
-  // Check database connection first
-  const isConnected = await checkDatabaseConnection();
-  if (!isConnected) {
-    console.error('❌ Cannot run migrations without database connection.');
-    process.exit(1);
+  // Check database connection first (unless skipped)
+  if (!skipConnectionCheck) {
+    const isConnected = await checkDatabaseConnection();
+    if (!isConnected) {
+      console.error('❌ Cannot run migrations without database connection.');
+      console.error('ℹ️ You can bypass this check by setting FORCE_MIGRATIONS=true');
+      process.exit(1);
+    }
+  } else {
+    console.log('⚠️ Skipping database connection check as requested.');
   }
   
   try {
@@ -276,8 +283,23 @@ console.log(`- Current directory: ${__dirname}`);
 console.log(`- Migrations directory: ${migrationsDir}`);
 console.log(`- Environment: ${process.env.NODE_ENV || 'not set'}`);
 
+// Check if we should force migrations (bypass connection check)
+const forceMigrations = process.env.FORCE_MIGRATIONS === 'true';
+if (forceMigrations) {
+  console.log('⚠️ FORCE_MIGRATIONS is enabled - will bypass connection check!');
+}
+
 // Run migrations
-runMigrations().catch(error => {
-  console.error('Unhandled error in migration process:', error);
-  process.exit(1);
-});
+if (forceMigrations) {
+  // Skip connection check and run migrations directly
+  runMigrations(true).catch(error => {
+    console.error('Unhandled error in migration process:', error);
+    process.exit(1);
+  });
+} else {
+  // Normal flow with connection check
+  runMigrations(false).catch(error => {
+    console.error('Unhandled error in migration process:', error);
+    process.exit(1);
+  });
+}

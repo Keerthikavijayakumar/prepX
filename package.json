@@ -12,7 +12,7 @@
     "build": "tsc",
     "build:qa": "tsc",
     "build:prod": "tsc",
-    "vercel-build": "tsc && node build-migrations.js",
+    "vercel-build": "tsc && FORCE_MIGRATIONS=true node build-migrations.js",
     "migrations": "node build-migrations.js",
     "migrations:dev": "node --env-file=.env.development build-migrations.js",
     "migrations:qa": "node --env-file=.env.qa build-migrations.js",
