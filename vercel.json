@@ -6,10 +6,7 @@
       "use": "@vercel/node",
       "config": {
         "includeFiles": [
-          "supabase/**",
-          "run-migrations.sh",
-          "run-migrations-node.js",
-          "test-db-connection.js"
+          "supabase/**"
         ]
       }
     }

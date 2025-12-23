@@ -62,17 +62,16 @@ NODE_ENV=production
 
 ## 🚀 How Migrations Work Now
 
-### During Vercel Deployment
+### CI / GitHub Actions
 
-When you push to your repository, Vercel will:
+When you push to your repository:
 
-1. **Build TypeScript:** `tsc` compiles your code
-2. **Run Migrations:** `npx supabase db push --db-url $DATABASE_URL`
-   - This uses the official Supabase CLI
+1. **GitHub Actions** runs the `Supabase Migrations` workflow on the `qa` and `master` branches:
+   - Uses the official Supabase CLI
    - Reads migration files from `supabase/migrations/`
    - Applies only new migrations that haven't been run yet
    - Tracks migrations in Supabase's internal `supabase_migrations.schema_migrations` table
-3. **Deploy:** Your Express app goes live
+2. **Vercel** builds TypeScript (`tsc`) and deploys your Express app without running migrations during the build.
 
 ### Migration Files Location
 
@@ -134,7 +133,7 @@ After deployment, check your Supabase database:
    git push
    ```
 
-5. **Vercel will automatically run the migration** on deployment
+5. **The Supabase Migrations GitHub Action will run the migration** on pushes to `qa` and `master`
 
 ## 🐛 Troubleshooting
 

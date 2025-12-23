@@ -12,7 +12,7 @@
     "build": "tsc",
     "build:qa": "tsc",
     "build:prod": "tsc",
-    "vercel-build": "tsc && node run-migrations-node.js",
+    "vercel-build": "tsc",
     "migrate": "node run-migrations-node.js",
     "migrations": "npx supabase db push",
     "migrations:local": "npx supabase db reset",
