@@ -25,24 +25,13 @@ app.use((req, res, next) => {
 
 // CORS configuration for all environments (local, QA, production)
 app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  const frontendUrl = process.env.FRONTEND_URL;
+  const origin = req.headers.origin as string | undefined;
 
-  if (!frontendUrl) {
-    console.error(
-      "❌ ERROR: FRONTEND_URL environment variable is not set. CORS will be completely restricted."
-    );
-  }
+  // Allow any domain or subdomain under panelroom.io (e.g., qa.panelroom.io, api-qa.panelroom.io)
+  const panelroomOriginPattern = /^https?:\/\/([a-z0-9-]+\.)*panelroom\.io$/i;
 
-  // Only allow the exact FRONTEND_URL from environment variables
-  // No fallbacks or hardcoded values
-  if (origin && frontendUrl && origin === frontendUrl) {
-    // Match exact FRONTEND_URL from environment
+  if (origin && panelroomOriginPattern.test(origin)) {
     res.header("Access-Control-Allow-Origin", origin);
-  } else {
-    // If no match or no frontendUrl, set a restrictive header
-    // This effectively blocks cross-origin requests
-    res.header("Access-Control-Allow-Origin", frontendUrl || "");
   }
 
   // Standard CORS headers
