@@ -26,66 +26,26 @@ app.use((req, res, next) => {
 // CORS configuration for all environments (local, QA, production)
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  const environment = process.env.NODE_ENV || "development";
   const frontendUrl = process.env.FRONTEND_URL;
 
-  // Define allowed origins based on environment
-  const allowedOrigins = [
-    // Development origins (always allowed for easier local testing)
-    /^http:\/\/localhost:\d+$/,
-    /^http:\/\/127\.0\.0\.1:\d+$/,
-
-    // QA and Production origins
-    /^https:\/\/.*\.vercel\.app$/,
-    "https://qa-panelroom.vercel.app",
-    "https://panelroom.io",
-    "https://www.panelroom.io",
-  ];
-
-  // If FRONTEND_URL is set in environment, add it to allowed origins
-  if (frontendUrl) {
-    allowedOrigins.push(frontendUrl);
+  if (!frontendUrl) {
+    console.error(
+      "❌ ERROR: FRONTEND_URL environment variable is not set. CORS will be completely restricted."
+    );
   }
 
-  // Check if the origin is allowed
-  if (origin) {
-    const isAllowed = allowedOrigins.some((pattern) => {
-      return typeof pattern === "string"
-        ? pattern === origin
-        : pattern.test(origin);
-    });
-
-    if (isAllowed) {
-      res.header("Access-Control-Allow-Origin", origin);
-    } else {
-      // Default fallback based on environment
-      if (environment === "production") {
-        res.header("Access-Control-Allow-Origin", "https://panelroom.io");
-      } else if (environment === "qa") {
-        res.header(
-          "Access-Control-Allow-Origin",
-          "https://qa-panelroom.vercel.app"
-        );
-      } else {
-        // Development fallback
-        res.header("Access-Control-Allow-Origin", "http://localhost:3000");
-      }
-    }
+  // Only allow the exact FRONTEND_URL from environment variables
+  // No fallbacks or hardcoded values
+  if (origin && frontendUrl && origin === frontendUrl) {
+    // Match exact FRONTEND_URL from environment
+    res.header("Access-Control-Allow-Origin", origin);
   } else {
-    // Default fallback for direct access or non-browser tools based on environment
-    if (environment === "production") {
-      res.header("Access-Control-Allow-Origin", "https://panelroom.io");
-    } else if (environment === "qa") {
-      res.header(
-        "Access-Control-Allow-Origin",
-        "https://qa-panelroom.vercel.app"
-      );
-    } else {
-      // Development fallback
-      res.header("Access-Control-Allow-Origin", "http://localhost:3000");
-    }
+    // If no match or no frontendUrl, set a restrictive header
+    // This effectively blocks cross-origin requests
+    res.header("Access-Control-Allow-Origin", frontendUrl || "");
   }
 
+  // Standard CORS headers
   res.header(
     "Access-Control-Allow-Headers",
     "Origin, X-Requested-With, Content-Type, Accept, Authorization"
@@ -96,6 +56,7 @@ app.use((req, res, next) => {
   );
   res.header("Access-Control-Allow-Credentials", "true");
 
+  // Handle preflight requests
   if (req.method === "OPTIONS") {
     return res.sendStatus(204);
   }
