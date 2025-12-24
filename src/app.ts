@@ -30,8 +30,13 @@ app.use((req, res, next) => {
   // Allow any domain or subdomain under panelroom.io (e.g., qa.panelroom.io, api-qa.panelroom.io)
   const panelroomOriginPattern = /^https?:\/\/([a-z0-9-]+\.)*panelroom\.io$/i;
 
+  // Ensure caches treat responses per-origin
+  res.header("Vary", "Origin");
+
   if (origin && panelroomOriginPattern.test(origin)) {
     res.header("Access-Control-Allow-Origin", origin);
+  } else if (origin) {
+    console.warn(`CORS: blocked origin ${origin}`);
   }
 
   // Standard CORS headers
