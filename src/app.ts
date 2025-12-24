@@ -73,42 +73,28 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 app.get("/", async (_req, res) => {
   const startTime = Date.now();
 
-  // Execute the database check
   const dbInfo = await (async () => {
     try {
-      // Check database connectivity by querying the users table
-      const { count, error: countError } = await supabase
+      // OPTIMIZATION: Just run ONE lightweight query.
+      // Fetching 1 row is enough to prove the DB is alive and auth works.
+      const { data, error } = await supabase
         .from("users")
-        .select("*", { count: "exact", head: true });
+        .select("id")
+        .limit(1); // Extremely fast, no counting needed
 
-      // Also try to fetch the first user to verify data access
-      const { data: userData, error: userError } = await supabase
-        .from("users")
-        .select("id, created_at")
-        .limit(1);
-
-      if (countError || userError) {
-        return {
-          status: "error",
-          error: countError?.message || userError?.message,
-          connection: supabaseUrl ? "configured" : "not configured",
-          usersThere: null,
-        };
-      } else {
-        return {
-          status: "healthy",
-          error: null,
-          connection: supabaseUrl ? "configured" : "not configured",
-          usersThere: userData && userData.length > 0 ? "Yes" : "No",
-        };
+      if (error) {
+        return { status: "error", message: error.message };
       }
-    } catch (error) {
+
+      return {
+        status: "healthy",
+        connected: true,
+        recordFound: data?.length > 0, // Determines if users exist without counting
+      };
+    } catch (err) {
       return {
         status: "error",
-        error:
-          error instanceof Error ? error.message : "Unknown database error",
-        connection: supabaseUrl ? "configured" : "not configured",
-        usersThere: null,
+        message: err instanceof Error ? err.message : "Unknown",
       };
     }
   })();
@@ -118,17 +104,8 @@ app.get("/", async (_req, res) => {
   res.json({
     status: "ok",
     timestamp: new Date().toISOString(),
-    environment: process.env.NODE_ENV || "development",
-    version: process.env.npm_package_version || "1.0.0",
     database: dbInfo,
-    uptime: process.uptime().toFixed(2) + "s",
-    memory: {
-      usage: Math.round(process.memoryUsage().rss / 1024 / 1024) + "MB",
-      heapTotal:
-        Math.round(process.memoryUsage().heapTotal / 1024 / 1024) + "MB",
-      heapUsed: Math.round(process.memoryUsage().heapUsed / 1024 / 1024) + "MB",
-    },
-    responseTime: `${responseTime}ms`,
+    responseTime: `${responseTime}ms`, // This should now drop to < 300ms (after warm-up)
   });
 });
 
