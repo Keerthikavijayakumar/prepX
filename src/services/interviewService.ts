@@ -6,6 +6,7 @@ import {
 } from "../config/interview.js";
 import { LiveKitService, type LiveKitTokenResult } from "./livekitService.js";
 import type { ResumeData } from "../types/resume.js";
+import type { AgentMetadata, AgentSection } from "../types/agentMetadata.js";
 
 // ============================================================================
 // Types
@@ -85,6 +86,7 @@ function generateRoomName(sessionId: string): string {
 // ============================================================================
 
 export class InterviewService {
+  // Removed the formatCandidateProfile method as we're now directly using the parsed resume data
   /**
    * Increment completed interviews count for a user (atomic DB function)
    */
@@ -301,23 +303,40 @@ export class InterviewService {
         }
       }
 
+      // Define interview sections
+      const sections: AgentSection[] = [
+        {
+          name: "Technical Background",
+          weight: 0.5,
+          min_questions: 3,
+          max_questions: 8
+        },
+        {
+          name: "Problem Solving",
+          weight: 0.5,
+          min_questions: 3,
+          max_questions: 6
+        }
+      ];
+      
+      // Create agent metadata - directly use the parsed resume data as candidate profile
+      const agentMetadata: AgentMetadata = {
+        sections,
+        duration_seconds: config.duration_minutes * 60,
+        candidate_profile: resumeData as any // Directly use the parsed resume data
+      };
+      
       // Prepare metadata for agent (will add sessionId after DB insert)
       metadata = {
         userName,
         complexity: config.complexity,
         jobRole: config.target_role,
         roomName, // Add room name to metadata
-        // @ts-ignore - Adding custom fields for agent
         targetCompany: config.target_company,
-        // @ts-ignore - Adding custom fields for agent
         jobDescription: config.job_description,
-        // @ts-ignore - Adding custom fields for agent
         durationMinutes: config.duration_minutes,
+        agentMetadata: agentMetadata
       };
-
-      if (resumeData) {
-        metadata.resumeData = resumeData;
-      }
     } catch (userFetchError) {
       console.error("Failed to fetch user info:", userFetchError);
 
