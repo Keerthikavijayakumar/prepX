@@ -21,6 +21,7 @@ export interface InterviewConfig {
   target_role: string;
   target_company: string | null;
   job_description: string | null;
+  sections?: AgentSection[];
 }
 
 export interface InterviewSession {
@@ -31,6 +32,7 @@ export interface InterviewSession {
   ended_at: string | null;
   room_name: string; // Format: INTERVIEW-ABC-123-XYZ (from config)
   score_overall: number | null;
+  sections: AgentSection[] | null;
   feedback_summary: string | null;
   feedback_details: any | null;
   transcript: any | null;
@@ -54,31 +56,6 @@ export interface StartSessionResult {
   };
   livekit?: LiveKitTokenResult;
   existingSessionId?: string;
-}
-
-// ============================================================================
-// Utilities (using config)
-// ============================================================================
-
-function generateSessionId(): string {
-  const { SEGMENTS, CHARS_PER_SEGMENT, CHARSET, SEPARATOR } =
-    INTERVIEW_CONFIG.SESSION_ID;
-
-  const segments: string[] = [];
-  for (let i = 0; i < SEGMENTS; i++) {
-    let segment = "";
-    for (let j = 0; j < CHARS_PER_SEGMENT; j++) {
-      segment += CHARSET.charAt(Math.floor(Math.random() * CHARSET.length));
-    }
-    segments.push(segment);
-  }
-
-  return segments.join(SEPARATOR);
-}
-
-function generateRoomName(sessionId: string): string {
-  const { PREFIX, SEPARATOR } = INTERVIEW_CONFIG.ROOM_NAME;
-  return `${PREFIX}${SEPARATOR}${sessionId}`;
 }
 
 // ============================================================================
@@ -259,6 +236,7 @@ export class InterviewService {
     let userName: string;
     let userEmail: string | null;
     let resumeData: ResumeData | null = null;
+    let sections: AgentSection[] = []; // Declare sections outside try block
 
     try {
       // Get user email and resume_id for token generation
@@ -303,21 +281,23 @@ export class InterviewService {
         }
       }
 
-      // Define interview sections
-      const sections: AgentSection[] = [
-        {
-          name: "Technical Background",
-          weight: 0.5,
-          min_questions: 3,
-          max_questions: 8
-        },
-        {
-          name: "Problem Solving",
-          weight: 0.5,
-          min_questions: 3,
-          max_questions: 6
-        }
-      ];
+      // Use custom sections if provided, otherwise use defaults
+      sections = config.sections && config.sections.length > 0
+        ? config.sections
+        : [
+            {
+              name: "Technical Background",
+              weight: 0.5,
+              min_questions: 3,
+              max_questions: 8
+            },
+            {
+              name: "Problem Solving",
+              weight: 0.5,
+              min_questions: 3,
+              max_questions: 6
+            }
+          ];
       
       // Create agent metadata - directly use the parsed resume data as candidate profile
       const agentMetadata: AgentMetadata = {
@@ -361,6 +341,7 @@ export class InterviewService {
         target_role: config.target_role,
         target_company: config.target_company,
         job_description: config.job_description?.substring(0, 1500) || null, // Truncate to 1500 chars
+        sections: sections, // Store the interview plan sections
       })
       .select()
       .single();

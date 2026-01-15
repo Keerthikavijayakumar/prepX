@@ -3,8 +3,76 @@ import type { AuthenticatedRequest } from "../middleware/auth.js";
 import { requireAuth } from "../middleware/auth.js";
 import { rateLimiters } from "../middleware/rateLimit.js";
 import { InterviewService } from "../services/interviewService.js";
+import { PlanService } from "../services/planService.js";
 
 const router = Router();
+
+// Generate interview plan using AI
+router.post(
+  "/plan",
+  requireAuth,
+  rateLimiters.checkEligibility, // Reuse eligibility rate limiter
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const userId = req.user!.id;
+      const {
+        complexity,
+        duration_minutes,
+        target_role,
+        target_company,
+        job_description,
+      } = req.body;
+
+      // Validate required fields
+      if (!complexity || !duration_minutes || !target_role) {
+        res.status(400).json({
+          success: false,
+          error: "MISSING_REQUIRED_FIELDS",
+          message: "complexity, duration_minutes, and target_role are required",
+        });
+        return;
+      }
+
+      // Validate complexity
+      if (!["beginner", "intermediate", "advanced"].includes(complexity)) {
+        res.status(400).json({
+          success: false,
+          error: "INVALID_CONFIG",
+          message: "Invalid complexity. Must be beginner, intermediate, or advanced",
+        });
+        return;
+      }
+
+      // Validate duration
+      if (![15, 30].includes(duration_minutes)) {
+        res.status(400).json({
+          success: false,
+          error: "INVALID_CONFIG",
+          message: "Duration must be 15 or 30 minutes",
+        });
+        return;
+      }
+
+      const result = await PlanService.generatePlan(userId, {
+        complexity,
+        duration_minutes,
+        target_role: target_role.trim(),
+        target_company: target_company?.trim() || null,
+        job_description: job_description?.trim() || null,
+      });
+
+      if (!result.success) {
+        res.status(400).json(result);
+        return;
+      }
+
+      res.json(result);
+    } catch (error) {
+      console.error("Plan generation error:", error);
+      res.status(500).json({ message: "Failed to generate interview plan" });
+    }
+  }
+);
 
 // Check eligibility to start an interview
 router.get(
@@ -43,6 +111,7 @@ router.post(
         target_role,
         target_company,
         job_description,
+        sections,
       } = req.body;
 
       // Validate required fields
@@ -76,12 +145,26 @@ router.post(
         return;
       }
 
+      // Validate sections if provided
+      if (sections && Array.isArray(sections)) {
+        const totalWeight = sections.reduce((sum: number, s: any) => sum + (s.weight || 0), 0);
+        if (Math.abs(totalWeight - 1.0) > 0.1) {
+          res.status(400).json({
+            success: false,
+            error: "INVALID_SECTIONS",
+            message: "Section weights must sum to approximately 1.0",
+          });
+          return;
+        }
+      }
+
       const result = await InterviewService.startSession(userId, {
         complexity,
         duration_minutes,
         target_role: target_role.trim(),
         target_company: target_company?.trim() || null,
         job_description: job_description?.trim() || null,
+        sections: sections || undefined,
       });
 
       if (!result.success) {

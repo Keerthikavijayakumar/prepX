@@ -45,7 +45,7 @@ This application is configured for deployment on Vercel using the official Supab
    - `LIVEKIT_API_KEY`
    - `LIVEKIT_API_SECRET`
    - `LIVEKIT_URL`
-   - `GEMINI_API_KEY`
+   - `AI_GATEWAY_API_KEY` (Vercel AI Gateway API key)
    - `AGENT_NAME`
    - `FRONTEND_URL`
 
