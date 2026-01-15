@@ -34,6 +34,47 @@ export interface GeneratePlanResult {
 
 export class PlanService {
   /**
+   * Hardcoded sections for local development to save LLM costs
+   */
+  private static getLocalDevPlan(config: PlanConfig): InterviewPlan {
+    const totalDurationSeconds = config.duration_minutes * 60;
+    
+    // Different plans based on complexity
+    const plans: Record<string, AgentSection[]> = {
+      beginner: [
+        { name: "Introduction & Background", weight: 0.15, min_questions: 2, max_questions: 3 },
+        { name: "Technical Fundamentals", weight: 0.45, min_questions: 3, max_questions: 5 },
+        { name: "Problem Solving", weight: 0.25, min_questions: 2, max_questions: 4 },
+        { name: "Behavioral Questions", weight: 0.15, min_questions: 1, max_questions: 2 },
+      ],
+      intermediate: [
+        { name: "Introduction & Background", weight: 0.10, min_questions: 1, max_questions: 2 },
+        { name: "Technical Deep Dive", weight: 0.40, min_questions: 3, max_questions: 5 },
+        { name: "Problem Solving & Algorithms", weight: 0.30, min_questions: 2, max_questions: 4 },
+        { name: "System Design Basics", weight: 0.20, min_questions: 1, max_questions: 3 },
+      ],
+      advanced: [
+        { name: "Technical Architecture", weight: 0.35, min_questions: 2, max_questions: 4 },
+        { name: "System Design", weight: 0.35, min_questions: 2, max_questions: 4 },
+        { name: "Problem Solving & Trade-offs", weight: 0.20, min_questions: 2, max_questions: 3 },
+        { name: "Leadership & Decision Making", weight: 0.10, min_questions: 1, max_questions: 2 },
+      ],
+    };
+
+    const sections: AgentSection[] = plans[config.complexity] ?? plans.intermediate!;
+    const estimatedQuestions = sections.reduce(
+      (sum, s) => sum + Math.floor((s.min_questions + s.max_questions) / 2),
+      0
+    );
+
+    return {
+      sections: sections,
+      total_duration_seconds: totalDurationSeconds,
+      estimated_questions: estimatedQuestions,
+    };
+  }
+
+  /**
    * Generate interview plan sections using Vercel AI Gateway (xai/grok-4.1-fast-reasoning)
    * Based on user's resume, target role, and interview configuration
    */
@@ -42,6 +83,15 @@ export class PlanService {
     config: PlanConfig
   ): Promise<GeneratePlanResult> {
     try {
+      // LOCAL DEV: Return hardcoded plan to save LLM costs
+      if (process.env.NODE_ENV === "development" || process.env.USE_LOCAL_PLAN === "true") {
+        console.log("📋 Using hardcoded local plan (dev mode)");
+        return {
+          success: true,
+          plan: this.getLocalDevPlan(config),
+        };
+      }
+
       // 1. Fetch user's resume data for context
       const { data: userData, error: userError } = await supabase
         .from("users")

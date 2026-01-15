@@ -4,6 +4,7 @@ import express from "express";
 import { timingSafeEqual } from "crypto";
 import { supabase } from "../config/supabase.js";
 import { isValidUUID } from "../utils/validation.js";
+import { StatsService } from "../services/statsService.js";
 
 const router = Router();
 
@@ -90,18 +91,40 @@ router.post(
     }
 
     try {
-      // 3. Update Database with Feedback and Transcript
-      // sessionId should be the UUID from the database
+      // 3. Check if session exists first
+      const { data: existingSession, error: fetchError } = await supabase
+        .from("interview_sessions")
+        .select("id, status, ended_at")
+        .eq("id", sessionId)
+        .single();
+
+      if (fetchError || !existingSession) {
+        console.error("[AgentAPI] Session not found:", sessionId);
+        return res.status(404).json({
+          error: "Session not found",
+          code: "SESSION_NOT_FOUND",
+        });
+      }
+
+      // 4. Update Database with Feedback and Transcript
+      // Always update feedback even if session already ended (user may have clicked End)
+      // This ensures we capture the AI evaluation regardless of timing
+      const updateData: Record<string, unknown> = {
+        score_overall: data.score || null,
+        feedback_summary: data.summary || "Interview completed.",
+        feedback_details: data.details || { strengths: [], weaknesses: [] },
+        transcript: data.transcript || [],
+      };
+
+      // Only update status and ended_at if session is still active
+      if (existingSession.status === "active") {
+        updateData.status = "completed";
+        updateData.ended_at = new Date().toISOString();
+      }
+
       const { error } = await supabase
         .from("interview_sessions")
-        .update({
-          score_overall: data.score || null,
-          feedback_summary: data.summary || "Evaluation generation failed.",
-          feedback_details: data.details || { strengths: [], weaknesses: [] },
-          transcript: data.transcript || [],
-          status: "completed",
-          ended_at: new Date().toISOString(),
-        })
+        .update(updateData)
         .eq("id", sessionId);
 
       if (error) {
@@ -110,8 +133,48 @@ router.post(
       }
 
       console.log(
-        `[AgentAPI] Feedback saved successfully for session ${sessionId}`
+        `[AgentAPI] Feedback saved successfully for session ${sessionId} (status was: ${existingSession.status})`
       );
+
+      // 5. Update user stats and check achievements (non-blocking)
+      // Get session details for stats update
+      const { data: sessionDetails } = await supabase
+        .from("interview_sessions")
+        .select("user_id, duration_minutes, complexity")
+        .eq("id", sessionId)
+        .single();
+
+      if (sessionDetails?.user_id && data.score) {
+        const durationSeconds = (sessionDetails.duration_minutes || 30) * 60;
+        
+        // Extract skill scores from feedback details if available
+        const skillScores = data.details?.skill_scores || {};
+
+        try {
+          // Update stats
+          await StatsService.updateStatsAfterInterview(
+            sessionDetails.user_id,
+            data.score,
+            durationSeconds,
+            skillScores
+          );
+
+          // Check and award achievements
+          const newAchievements = await StatsService.checkAndAwardAchievements(
+            sessionDetails.user_id
+          );
+
+          if (newAchievements.length > 0) {
+            console.log(
+              `[AgentAPI] User ${sessionDetails.user_id} earned ${newAchievements.length} new achievement(s):`,
+              newAchievements.map((a) => a.code)
+            );
+          }
+        } catch (statsError) {
+          // Log but don't fail the request - stats update is non-critical
+          console.error("[AgentAPI] Failed to update stats:", statsError);
+        }
+      }
 
       res.json({
         success: true,

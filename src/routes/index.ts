@@ -6,6 +6,7 @@ import { resumesRouter } from "./resumes.js";
 import { profileRouter } from "./profile.js";
 import { interviewsRouter } from "./interviews.js";
 import agentRouter from "./agent.js";
+import statsRouter from "./stats.js";
 
 const router = Router();
 
@@ -26,6 +27,9 @@ router.use("/api/profile", profileRouter);
 
 // Interview session routes
 router.use("/api/interviews", interviewsRouter);
+
+// Stats and achievements routes
+router.use("/api/stats", statsRouter);
 
 // Agent API routes (internal, authenticated with INTERNAL_API_KEY)
 router.use("/api/agent", agentRouter);

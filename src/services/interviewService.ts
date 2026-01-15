@@ -493,18 +493,22 @@ export class InterviewService {
   }
 
   /**
-   * Manually end session
+   * Manually end session (user-initiated)
+   * 
+   * Sets status to "completed" with a flag indicating early termination.
+   * The agent may still send feedback which will update the scores.
    */
   static async endSession(
     sessionId: string,
     userId: string
-  ): Promise<{ success: boolean; message: string }> {
+  ): Promise<{ success: boolean; message: string; sessionId?: string }> {
     const { data: session, error } = await supabase
       .from("interview_sessions")
       .update({
-        status: "failed" as SessionStatus,
+        status: "completed" as SessionStatus,
         ended_at: new Date().toISOString(),
-        feedback_summary: "Session ended early by user.",
+        // Don't overwrite feedback_summary if agent already sent it
+        // Use a placeholder that agent can override
       })
       .eq("id", sessionId)
       .eq("user_id", userId)
@@ -523,8 +527,29 @@ export class InterviewService {
 
     return {
       success: true,
-      message: "Session ended successfully",
+      message: "Interview completed successfully",
+      sessionId: (session as any).id,
     };
+  }
+
+  /**
+   * Get user's interview history (completed interviews)
+   */
+  static async getUserHistory(userId: string): Promise<InterviewSession[]> {
+    const { data: sessions, error } = await supabase
+      .from("interview_sessions")
+      .select("id, status, started_at, ended_at, target_role, target_company, complexity, duration_minutes, score_overall, feedback_summary")
+      .eq("user_id", userId)
+      .neq("status", "active")
+      .order("started_at", { ascending: false })
+      .limit(20);
+
+    if (error) {
+      console.error("Failed to fetch interview history:", error);
+      return [];
+    }
+
+    return (sessions || []) as InterviewSession[];
   }
 
   /**

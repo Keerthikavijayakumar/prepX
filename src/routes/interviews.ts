@@ -229,4 +229,20 @@ router.post(
   }
 );
 
+// Get user's interview history
+router.get(
+  "/history",
+  requireAuth,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const userId = req.user!.id;
+      const interviews = await InterviewService.getUserHistory(userId);
+      res.json({ success: true, interviews });
+    } catch (error) {
+      console.error("Get history error:", error);
+      res.status(500).json({ message: "Failed to get interview history" });
+    }
+  }
+);
+
 export { router as interviewsRouter };
