@@ -66,6 +66,9 @@ router.post(
       });
     }
 
+    // Log incoming request
+    console.log(`[AgentAPI] Received feedback: sessionId=${sessionId}, score=${data?.score}, type=${typeof data?.score}`);
+
     // 2. Validate Request Body
     if (!sessionId || !data) {
       return res.status(400).json({
@@ -110,7 +113,7 @@ router.post(
       // Always update feedback even if session already ended (user may have clicked End)
       // This ensures we capture the AI evaluation regardless of timing
       const updateData: Record<string, unknown> = {
-        score_overall: data.score || null,
+        score_overall: data.score ?? null,
         feedback_summary: data.summary || "Interview completed.",
         feedback_details: data.details || { strengths: [], weaknesses: [] },
         transcript: data.transcript || [],
@@ -133,25 +136,21 @@ router.post(
       }
 
       console.log(
-        `[AgentAPI] Feedback saved successfully for session ${sessionId} (status was: ${existingSession.status})`
+        `[AgentAPI] Feedback saved for session ${sessionId}: score=${data.score}, status was ${existingSession.status}`
       );
 
-      // 5. Update user stats and check achievements (non-blocking)
-      // Get session details for stats update
+      // Update user stats and check achievements
       const { data: sessionDetails } = await supabase
         .from("interview_sessions")
-        .select("user_id, duration_minutes, complexity")
+        .select("user_id, duration_minutes")
         .eq("id", sessionId)
         .single();
 
-      if (sessionDetails?.user_id && data.score) {
+      if (sessionDetails?.user_id && data.score != null) {
         const durationSeconds = (sessionDetails.duration_minutes || 30) * 60;
-        
-        // Extract skill scores from feedback details if available
         const skillScores = data.details?.skill_scores || {};
 
         try {
-          // Update stats
           await StatsService.updateStatsAfterInterview(
             sessionDetails.user_id,
             data.score,
@@ -159,20 +158,15 @@ router.post(
             skillScores
           );
 
-          // Check and award achievements
           const newAchievements = await StatsService.checkAndAwardAchievements(
             sessionDetails.user_id
           );
 
           if (newAchievements.length > 0) {
-            console.log(
-              `[AgentAPI] User ${sessionDetails.user_id} earned ${newAchievements.length} new achievement(s):`,
-              newAchievements.map((a) => a.code)
-            );
+            console.log(`[AgentAPI] User earned ${newAchievements.length} achievement(s)`);
           }
         } catch (statsError) {
-          // Log but don't fail the request - stats update is non-critical
-          console.error("[AgentAPI] Failed to update stats:", statsError);
+          console.error("[AgentAPI] Stats update failed:", statsError);
         }
       }
 

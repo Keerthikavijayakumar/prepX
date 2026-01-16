@@ -502,13 +502,33 @@ export class InterviewService {
     sessionId: string,
     userId: string
   ): Promise<{ success: boolean; message: string; sessionId?: string }> {
+    // First get the session to calculate actual duration
+    const { data: existingSession } = await supabase
+      .from("interview_sessions")
+      .select("started_at")
+      .eq("id", sessionId)
+      .eq("user_id", userId)
+      .eq("status", "active")
+      .single();
+
+    if (!existingSession) {
+      return {
+        success: false,
+        message: "Session not found or already ended",
+      };
+    }
+
+    // Calculate actual duration
+    const endedAt = new Date();
+    const startedAt = new Date(existingSession.started_at);
+    const actualDurationSeconds = Math.floor((endedAt.getTime() - startedAt.getTime()) / 1000);
+
     const { data: session, error } = await supabase
       .from("interview_sessions")
       .update({
         status: "completed" as SessionStatus,
-        ended_at: new Date().toISOString(),
-        // Don't overwrite feedback_summary if agent already sent it
-        // Use a placeholder that agent can override
+        ended_at: endedAt.toISOString(),
+        actual_duration_seconds: actualDurationSeconds,
       })
       .eq("id", sessionId)
       .eq("user_id", userId)
@@ -550,6 +570,51 @@ export class InterviewService {
     }
 
     return (sessions || []) as InterviewSession[];
+  }
+
+  /**
+   * Get user's interview history with pagination
+   */
+  static async getUserHistoryPaginated(
+    userId: string,
+    page: number = 1,
+    limit: number = 10,
+    status?: string
+  ): Promise<{ interviews: Partial<InterviewSession>[]; total: number; page: number; limit: number; totalPages: number }> {
+    const offset = (page - 1) * limit;
+
+    // Build the query
+    let query = supabase
+      .from("interview_sessions")
+      .select("id, status, started_at, ended_at, target_role, target_company, complexity, duration_minutes, score_overall, feedback_summary, actual_duration_seconds", { count: "exact" })
+      .eq("user_id", userId)
+      .neq("status", "active");
+
+    // Filter by status if provided
+    if (status && ["completed", "failed", "timeout"].includes(status)) {
+      query = query.eq("status", status);
+    }
+
+    // Apply pagination and ordering
+    const { data: sessions, error, count } = await query
+      .order("started_at", { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (error) {
+      console.error("Failed to fetch paginated interview history:", error);
+      return { interviews: [], total: 0, page, limit, totalPages: 0 };
+    }
+
+    const total = count || 0;
+    const totalPages = Math.ceil(total / limit);
+
+    return {
+      interviews: (sessions || []) as Partial<InterviewSession>[],
+      total,
+      page,
+      limit,
+      totalPages,
+    };
   }
 
   /**

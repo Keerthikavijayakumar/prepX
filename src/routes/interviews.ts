@@ -97,6 +97,42 @@ router.get(
   }
 );
 
+// Get user's interview history (MUST be before /:sessionId to avoid matching "history" as sessionId)
+router.get(
+  "/history",
+  requireAuth,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const userId = req.user!.id;
+      const interviews = await InterviewService.getUserHistory(userId);
+      res.json({ success: true, interviews });
+    } catch (error) {
+      console.error("Get history error:", error);
+      res.status(500).json({ message: "Failed to get interview history" });
+    }
+  }
+);
+
+// Get user's interview history with pagination
+router.get(
+  "/history/paginated",
+  requireAuth,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const userId = req.user!.id;
+      const page = Math.max(1, parseInt(req.query.page as string) || 1);
+      const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 10));
+      const status = req.query.status as string | undefined;
+
+      const result = await InterviewService.getUserHistoryPaginated(userId, page, limit, status);
+      res.json({ success: true, ...result });
+    } catch (error) {
+      console.error("Get paginated history error:", error);
+      res.status(500).json({ message: "Failed to get interview history" });
+    }
+  }
+);
+
 // Start a new interview session
 router.post(
   "/start",
@@ -225,22 +261,6 @@ router.post(
     } catch (error) {
       console.error("End session error:", error);
       res.status(500).json({ message: "Failed to end session" });
-    }
-  }
-);
-
-// Get user's interview history
-router.get(
-  "/history",
-  requireAuth,
-  async (req: AuthenticatedRequest, res) => {
-    try {
-      const userId = req.user!.id;
-      const interviews = await InterviewService.getUserHistory(userId);
-      res.json({ success: true, interviews });
-    } catch (error) {
-      console.error("Get history error:", error);
-      res.status(500).json({ message: "Failed to get interview history" });
     }
   }
 );
