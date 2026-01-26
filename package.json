@@ -28,6 +28,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "ai": "^6.0.35",
     "@google/generative-ai": "^0.11.3",
     "@livekit/protocol": "^1.43.1",
     "@supabase/supabase-js": "^2.84.0",
