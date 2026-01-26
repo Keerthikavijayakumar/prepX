@@ -9,6 +9,22 @@ import { StatsService } from "../services/statsService.js";
 const router = Router();
 
 /**
+ * Middleware: Bypass CORS for agent API routes
+ * Agent requests come from LiveKit Cloud servers (server-to-server),
+ * not from browsers, so CORS doesn't apply and shouldn't block requests.
+ * 
+ * This ensures agent requests work regardless of CORS configuration.
+ */
+router.use((_req, res, next) => {
+  // Set permissive headers for server-to-server communication
+  // These won't affect security since authentication is handled by validateAgentAuth()
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  next();
+});
+
+/**
  * Timing-safe authentication check for agent API
  * Prevents timing attacks by using constant-time comparison
  */
@@ -54,11 +70,17 @@ router.post(
     const { sessionId, elapsed_time, current_section, questions_asked, timestamp, status } = req.body;
     const authHeader = req.headers["authorization"] as string | undefined;
 
-    // Security Check
+    // Debug logging for troubleshooting deployment issues
     if (!validateAgentAuth(authHeader)) {
       console.warn(
         `[Security] Unauthorized heartbeat attempt for session ${sessionId || "unknown"}`,
-        { ip: req.ip }
+        { 
+          ip: req.ip,
+          origin: req.headers.origin || "no-origin",
+          userAgent: req.headers["user-agent"] || "no-user-agent",
+          hasAuthHeader: !!authHeader,
+          authHeaderPrefix: authHeader?.substring(0, 10) || "none"
+        }
       );
       return res.status(401).json({
         error: "Unauthorized",
@@ -134,16 +156,23 @@ router.post(
     if (!validateAgentAuth(authHeader)) {
       console.warn(
         `[Security] Unauthorized feedback attempt for session ${sessionId || "unknown"}`,
-        { ip: req.ip }
+        { 
+          ip: req.ip,
+          origin: req.headers.origin || "no-origin",
+          userAgent: req.headers["user-agent"] || "no-user-agent",
+          hasAuthHeader: !!authHeader,
+          authHeaderPrefix: authHeader?.substring(0, 10) || "none"
+        }
       );
       return res.status(401).json({
         error: "Unauthorized",
         code: "INVALID_AUTH",
+        message: "Invalid or missing AGENT_SECRET_KEY"
       });
     }
 
-    // Log incoming request
-    console.log(`[AgentAPI] Received feedback: sessionId=${sessionId}, score=${data?.score}, type=${typeof data?.score}`);
+    // Log incoming request (after auth succeeds)
+    console.log(`[AgentAPI] ✅ Authenticated feedback: sessionId=${sessionId}, score=${data?.score}, sections=${data?.details?.section_scores?.length || 0}`);
 
     // 2. Validate Request Body
     if (!sessionId || !data) {
