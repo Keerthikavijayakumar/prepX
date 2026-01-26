@@ -124,9 +124,9 @@ export function validateProfile(profile: any, editingSection?: string): { valid:
   // Validate work experience entries (only if they have filled fields)
   if (shouldValidateSection('experience') && profile.work_experience && Array.isArray(profile.work_experience)) {
     profile.work_experience.forEach((exp: any, index: number) => {
-      const requiredFields = ['job_title', 'company', 'start_date', 'end_date'];
+      const requiredFields = ['title', 'company', 'start_date', 'end_date'];
       if (hasFilledFields(exp, requiredFields)) {
-        if (!exp.job_title?.trim()) {
+        if (!exp.title?.trim()) {
           errors.push(`Work Experience ${index + 1}: Job Title is required`);
         }
         if (!exp.company?.trim()) {

@@ -40,6 +40,82 @@ function validateAgentAuth(authHeader: string | undefined): boolean {
 }
 
 /**
+ * POST /agent/heartbeat
+ * Receives periodic heartbeat from the Python agent during interview
+ * Used to track active sessions and detect crashed/stale agents
+ *
+ * Security: Uses Bearer token authentication with AGENT_SECRET_KEY (timing-safe)
+ * Frequency: Sent every 30s from agent
+ */
+router.post(
+  "/heartbeat",
+  express.json(),
+  async (req: Request, res: Response) => {
+    const { sessionId, elapsed_time, current_section, questions_asked, timestamp, status } = req.body;
+    const authHeader = req.headers["authorization"] as string | undefined;
+
+    // Security Check
+    if (!validateAgentAuth(authHeader)) {
+      console.warn(
+        `[Security] Unauthorized heartbeat attempt for session ${sessionId || "unknown"}`,
+        { ip: req.ip }
+      );
+      return res.status(401).json({
+        error: "Unauthorized",
+        code: "INVALID_AUTH",
+      });
+    }
+
+    // Validate Request
+    if (!sessionId) {
+      return res.status(400).json({
+        error: "Missing required field: sessionId",
+        code: "INVALID_REQUEST",
+      });
+    }
+
+    if (!isValidUUID(sessionId)) {
+      return res.status(400).json({
+        error: "Invalid sessionId format. Expected UUID.",
+        code: "INVALID_SESSION_ID",
+      });
+    }
+
+    try {
+      // Update session with heartbeat info
+      const { error } = await supabase
+        .from("interview_sessions")
+        .update({
+          last_heartbeat: new Date().toISOString(),
+          elapsed_time,
+          current_section: current_section || null,
+          questions_asked: questions_asked || 0,
+          agent_status: status || "in_progress",
+        })
+        .eq("id", sessionId);
+
+      if (error) {
+        console.error(`[AgentAPI] Heartbeat update error for session ${sessionId}:`, error);
+        // Don't fail the request - just log the error
+        // Agent will retry on next heartbeat
+      }
+
+      res.json({ 
+        success: true,
+        timestamp: new Date().toISOString()
+      });
+    } catch (err) {
+      console.error(`[AgentAPI] Heartbeat failed for session ${sessionId}:`, err);
+      // Return 200 anyway to not alarm agent - it's just telemetry
+      res.json({ 
+        success: false, 
+        error: "Internal error" 
+      });
+    }
+  }
+);
+
+/**
  * POST /agent/feedback
  * Receives feedback, transcript, and score from the Python agent after interview completion.
  * This is the single endpoint for agent-to-backend communication.

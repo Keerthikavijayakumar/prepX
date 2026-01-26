@@ -84,13 +84,13 @@ export class PlanService {
   ): Promise<GeneratePlanResult> {
     try {
       // LOCAL DEV: Return hardcoded plan to save LLM costs
-      if (process.env.NODE_ENV === "development" || process.env.USE_LOCAL_PLAN === "true") {
-        console.log("📋 Using hardcoded local plan (dev mode)");
-        return {
-          success: true,
-          plan: this.getLocalDevPlan(config),
-        };
-      }
+      // if (process.env.NODE_ENV === "development" || process.env.USE_LOCAL_PLAN === "true") {
+      //   console.log("📋 Using hardcoded local plan (dev mode)");
+      //   return {
+      //     success: true,
+      //     plan: this.getLocalDevPlan(config),
+      //   };
+      // }
 
       // 1. Fetch user's resume data for context
       const { data: userData, error: userError } = await supabase
