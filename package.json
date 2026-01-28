@@ -28,6 +28,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "ai": "^6.0.35",
     "@google/generative-ai": "^0.11.3",
     "@livekit/protocol": "^1.43.1",
     "@supabase/supabase-js": "^2.84.0",
@@ -37,13 +38,14 @@
     "mammoth": "^1.11.0",
     "multer": "^2.0.2",
     "pg": "^8.11.3",
-    "pdf.js-extract": "^0.2.1",
+    "pdf-parse": "^1.1.1",
     "zod": "^4.2.1"
   },
   "devDependencies": {
     "@types/express": "^5.0.5",
     "@types/multer": "^2.0.0",
     "@types/node": "^24.9.2",
+    "@types/pdf-parse": "^1.1.4",
     "nodemon": "^3.1.10",
     "supabase": "^1.200.3",
     "ts-node": "^10.9.2",

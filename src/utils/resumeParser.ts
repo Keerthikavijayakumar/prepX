@@ -1,4 +1,4 @@
-import { generateJsonFromPrompt } from "./geminiClient.js";
+import { generateJsonFromPrompt } from "./aiClient.js";
 
 const RESUME_SCHEMA_PROMPT = `
 System:

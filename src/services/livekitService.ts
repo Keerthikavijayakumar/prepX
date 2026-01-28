@@ -1,7 +1,11 @@
 import { AccessToken, type AccessTokenOptions } from "livekit-server-sdk";
 import { RoomAgentDispatch, RoomConfiguration } from "@livekit/protocol";
 import { livekitConfig } from "../config/livekit.js";
-import type { ResumeData } from "../types/resume.js";
+import type { AgentMetadata } from "../types/agentMetadata.js";
+
+// ============================================================================
+// Types
+// ============================================================================
 
 export interface LiveKitTokenResult {
   token: string;
@@ -9,15 +13,44 @@ export interface LiveKitTokenResult {
   wsUrl: string;
 }
 
-export interface AgentMetadata {
+/**
+ * Metadata sent to LiveKit room for agent dispatch.
+ * This is the full metadata object that gets JSON-stringified and sent to the agent.
+ * 
+ * The Python agent (panelflow-agent) parses this and extracts:
+ * - agentMetadata.sections: Interview sections with weights
+ * - agentMetadata.duration_seconds: Total interview duration
+ * - agentMetadata.candidate_profile: Full resume data for context
+ */
+export interface LiveKitRoomMetadata {
+  /** User's unique identifier */
   userId: string;
+  /** User's email address */
   email: string | null;
+  /** Interview session ID (UUID from database) */
   sessionId: string;
-  kind: string;
+  /** Type of agent to dispatch */
+  kind: "ai-interview";
+  /** Display name for the candidate */
   userName?: string;
-  resumeData?: ResumeData;
+  /** Interview difficulty level */
   complexity?: "beginner" | "intermediate" | "advanced";
+  /** Target job role for the interview */
   jobRole?: string;
+  /** LiveKit room name */
+  roomName?: string;
+  /** Target company (optional context) */
+  targetCompany?: string | null;
+  /** Job description (optional context) */
+  jobDescription?: string | null;
+  /** Interview duration in minutes */
+  durationMinutes?: number;
+  /** 
+   * Core agent configuration - parsed by Python agent.
+   * Contains sections, duration_seconds, and candidate_profile.
+   * @see AgentMetadata in types/agentMetadata.ts
+   */
+  agentMetadata?: AgentMetadata;
 }
 
 export class LiveKitService {
@@ -29,7 +62,7 @@ export class LiveKitService {
     email: string | null,
     sessionId: string,
     roomName: string,
-    metadata: Partial<AgentMetadata> = {}
+    metadata: Partial<LiveKitRoomMetadata> = {}
   ): Promise<LiveKitTokenResult> {
     const options: AccessTokenOptions = {
       identity: userId,
@@ -52,7 +85,7 @@ export class LiveKitService {
     });
 
     // Dispatch AI interviewer for interview rooms
-    const agentMetadata: AgentMetadata = {
+    const roomMetadata: LiveKitRoomMetadata = {
       userId,
       email: email ?? null,
       sessionId,
@@ -66,7 +99,7 @@ export class LiveKitService {
       agents: [
         new RoomAgentDispatch({
           agentName, // Agent name from environment variables
-          metadata: JSON.stringify(agentMetadata),
+          metadata: JSON.stringify(roomMetadata),
         }),
       ],
     });

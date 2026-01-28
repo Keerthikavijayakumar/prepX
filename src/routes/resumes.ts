@@ -239,6 +239,11 @@ router.post(
         });
 
       if (uploadError) {
+        console.error("Failed to upload resume file to Supabase storage:", {
+          bucket,
+          objectPath,
+          error: uploadError,
+        });
         res.status(500).json({ message: "Failed to upload resume file" });
         return;
       }

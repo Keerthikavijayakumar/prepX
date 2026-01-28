@@ -1,4 +1,4 @@
-import { PDFExtract } from "pdf.js-extract";
+import pdfParse from "pdf-parse";
 import mammoth from "mammoth";
 
 /**
@@ -27,26 +27,8 @@ export async function extractTextFromBuffer(
   }
 
   if (fileType === "pdf") {
-    const pdfExtract = new PDFExtract();
-    const options = {};
-
-    const data = await pdfExtract.extractBuffer(buffer, options as unknown as any);
-
-    let extractedText = "";
-    if (data && data.pages) {
-      for (const page of data.pages) {
-        if (page.content) {
-          for (const item of page.content) {
-            if ((item as any).str) {
-              extractedText += (item as any).str + " ";
-            }
-          }
-          extractedText += "\n\n";
-        }
-      }
-    }
-
-    return extractedText.trim();
+    const data = await pdfParse(buffer);
+    return data.text.trim();
   }
 
   if (fileType === "docx") {

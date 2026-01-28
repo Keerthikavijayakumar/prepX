@@ -54,22 +54,19 @@ router.post(
         return;
       }
 
-      // Validate roomName matches sessionId (security check)
-      const expectedRoomName = `${interviewPrefix}${sessionId}`;
-      if (roomName !== expectedRoomName) {
-        res.status(400).json({
-          message: "Room name does not match session ID",
-          expected: expectedRoomName,
-          received: roomName,
-        });
-        return;
-      }
-
-      // Validate session status
+      // Validate session exists and belongs to user
       const session = await InterviewService.getSession(sessionId, user.id);
 
       if (!session) {
         res.status(404).json({ message: "Interview session not found" });
+        return;
+      }
+
+      // Validate roomName matches the session's stored room_name (security check)
+      if (roomName !== session.room_name) {
+        res.status(400).json({
+          message: "Room name does not match session",
+        });
         return;
       }
 

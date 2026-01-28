@@ -6,6 +6,7 @@ import {
 } from "../config/interview.js";
 import { LiveKitService, type LiveKitTokenResult } from "./livekitService.js";
 import type { ResumeData } from "../types/resume.js";
+import type { AgentMetadata, AgentSection } from "../types/agentMetadata.js";
 
 // ============================================================================
 // Types
@@ -20,6 +21,7 @@ export interface InterviewConfig {
   target_role: string;
   target_company: string | null;
   job_description: string | null;
+  sections?: AgentSection[];
 }
 
 export interface InterviewSession {
@@ -30,6 +32,7 @@ export interface InterviewSession {
   ended_at: string | null;
   room_name: string; // Format: INTERVIEW-ABC-123-XYZ (from config)
   score_overall: number | null;
+  sections: AgentSection[] | null;
   feedback_summary: string | null;
   feedback_details: any | null;
   transcript: any | null;
@@ -56,35 +59,11 @@ export interface StartSessionResult {
 }
 
 // ============================================================================
-// Utilities (using config)
-// ============================================================================
-
-function generateSessionId(): string {
-  const { SEGMENTS, CHARS_PER_SEGMENT, CHARSET, SEPARATOR } =
-    INTERVIEW_CONFIG.SESSION_ID;
-
-  const segments: string[] = [];
-  for (let i = 0; i < SEGMENTS; i++) {
-    let segment = "";
-    for (let j = 0; j < CHARS_PER_SEGMENT; j++) {
-      segment += CHARSET.charAt(Math.floor(Math.random() * CHARSET.length));
-    }
-    segments.push(segment);
-  }
-
-  return segments.join(SEPARATOR);
-}
-
-function generateRoomName(sessionId: string): string {
-  const { PREFIX, SEPARATOR } = INTERVIEW_CONFIG.ROOM_NAME;
-  return `${PREFIX}${SEPARATOR}${sessionId}`;
-}
-
-// ============================================================================
 // Interview Service
 // ============================================================================
 
 export class InterviewService {
+  // Removed the formatCandidateProfile method as we're now directly using the parsed resume data
   /**
    * Increment completed interviews count for a user (atomic DB function)
    */
@@ -257,6 +236,7 @@ export class InterviewService {
     let userName: string;
     let userEmail: string | null;
     let resumeData: ResumeData | null = null;
+    let sections: AgentSection[] = []; // Declare sections outside try block
 
     try {
       // Get user email and resume_id for token generation
@@ -301,23 +281,42 @@ export class InterviewService {
         }
       }
 
+      // Use custom sections if provided, otherwise use defaults
+      sections = config.sections && config.sections.length > 0
+        ? config.sections
+        : [
+            {
+              name: "Technical Background",
+              weight: 0.5,
+              min_questions: 3,
+              max_questions: 8
+            },
+            {
+              name: "Problem Solving",
+              weight: 0.5,
+              min_questions: 3,
+              max_questions: 6
+            }
+          ];
+      
+      // Create agent metadata - directly use the parsed resume data as candidate profile
+      const agentMetadata: AgentMetadata = {
+        sections,
+        duration_seconds: config.duration_minutes * 60,
+        candidate_profile: resumeData as any // Directly use the parsed resume data
+      };
+      
       // Prepare metadata for agent (will add sessionId after DB insert)
       metadata = {
         userName,
         complexity: config.complexity,
         jobRole: config.target_role,
         roomName, // Add room name to metadata
-        // @ts-ignore - Adding custom fields for agent
         targetCompany: config.target_company,
-        // @ts-ignore - Adding custom fields for agent
         jobDescription: config.job_description,
-        // @ts-ignore - Adding custom fields for agent
         durationMinutes: config.duration_minutes,
+        agentMetadata: agentMetadata
       };
-
-      if (resumeData) {
-        metadata.resumeData = resumeData;
-      }
     } catch (userFetchError) {
       console.error("Failed to fetch user info:", userFetchError);
 
@@ -342,6 +341,7 @@ export class InterviewService {
         target_role: config.target_role,
         target_company: config.target_company,
         job_description: config.job_description?.substring(0, 1500) || null, // Truncate to 1500 chars
+        sections: sections, // Store the interview plan sections
       })
       .select()
       .single();
@@ -493,18 +493,42 @@ export class InterviewService {
   }
 
   /**
-   * Manually end session
+   * Manually end session (user-initiated)
+   * 
+   * Sets status to "completed" with a flag indicating early termination.
+   * The agent may still send feedback which will update the scores.
    */
   static async endSession(
     sessionId: string,
     userId: string
-  ): Promise<{ success: boolean; message: string }> {
+  ): Promise<{ success: boolean; message: string; sessionId?: string }> {
+    // First get the session to calculate actual duration
+    const { data: existingSession } = await supabase
+      .from("interview_sessions")
+      .select("started_at")
+      .eq("id", sessionId)
+      .eq("user_id", userId)
+      .eq("status", "active")
+      .single();
+
+    if (!existingSession) {
+      return {
+        success: false,
+        message: "Session not found or already ended",
+      };
+    }
+
+    // Calculate actual duration
+    const endedAt = new Date();
+    const startedAt = new Date(existingSession.started_at);
+    const actualDurationSeconds = Math.floor((endedAt.getTime() - startedAt.getTime()) / 1000);
+
     const { data: session, error } = await supabase
       .from("interview_sessions")
       .update({
-        status: "failed" as SessionStatus,
-        ended_at: new Date().toISOString(),
-        feedback_summary: "Session ended early by user.",
+        status: "completed" as SessionStatus,
+        ended_at: endedAt.toISOString(),
+        actual_duration_seconds: actualDurationSeconds,
       })
       .eq("id", sessionId)
       .eq("user_id", userId)
@@ -523,7 +547,73 @@ export class InterviewService {
 
     return {
       success: true,
-      message: "Session ended successfully",
+      message: "Interview completed successfully",
+      sessionId: (session as any).id,
+    };
+  }
+
+  /**
+   * Get user's interview history (completed interviews)
+   */
+  static async getUserHistory(userId: string): Promise<InterviewSession[]> {
+    const { data: sessions, error } = await supabase
+      .from("interview_sessions")
+      .select("id, status, started_at, ended_at, target_role, target_company, complexity, duration_minutes, score_overall, feedback_summary")
+      .eq("user_id", userId)
+      .neq("status", "active")
+      .order("started_at", { ascending: false })
+      .limit(20);
+
+    if (error) {
+      console.error("Failed to fetch interview history:", error);
+      return [];
+    }
+
+    return (sessions || []) as InterviewSession[];
+  }
+
+  /**
+   * Get user's interview history with pagination
+   */
+  static async getUserHistoryPaginated(
+    userId: string,
+    page: number = 1,
+    limit: number = 10,
+    status?: string
+  ): Promise<{ interviews: Partial<InterviewSession>[]; total: number; page: number; limit: number; totalPages: number }> {
+    const offset = (page - 1) * limit;
+
+    // Build the query
+    let query = supabase
+      .from("interview_sessions")
+      .select("id, status, started_at, ended_at, target_role, target_company, complexity, duration_minutes, score_overall, feedback_summary, actual_duration_seconds", { count: "exact" })
+      .eq("user_id", userId)
+      .neq("status", "active");
+
+    // Filter by status if provided
+    if (status && ["completed", "failed", "timeout"].includes(status)) {
+      query = query.eq("status", status);
+    }
+
+    // Apply pagination and ordering
+    const { data: sessions, error, count } = await query
+      .order("started_at", { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (error) {
+      console.error("Failed to fetch paginated interview history:", error);
+      return { interviews: [], total: 0, page, limit, totalPages: 0 };
+    }
+
+    const total = count || 0;
+    const totalPages = Math.ceil(total / limit);
+
+    return {
+      interviews: (sessions || []) as Partial<InterviewSession>[],
+      total,
+      page,
+      limit,
+      totalPages,
     };
   }
 
